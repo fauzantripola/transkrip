@@ -183,13 +183,15 @@
       <input type="file" id="audFile" accept="audio/*,video/*">
       <div style="height:8px"></div>
       <select id="model">
-        <option value="onnx-community/whisper-base">Cepat – Whisper Base (±80 MB, cocok untuk HP)</option>
-        <option value="onnx-community/whisper-small" selected>Akurat – Whisper Small (±250 MB, disarankan untuk laptop)</option>
+        <option value="google">Google – paling akurat (butuh internet, lama = durasi audio, Chrome laptop)</option>
+        <option value="onnx-community/whisper-small">Whisper Small – offline, akurasi sedang (±250 MB)</option>
+        <option value="onnx-community/whisper-base">Whisper Base – offline, cepat, kurang akurat (±80 MB, HP)</option>
       </select>
       <div style="height:10px"></div>
       <label class="chk"><input type="checkbox" id="wSpk" checked> 🧑‍🤝‍🧑 Tandai pembicara (Pembicara A, B, C…) — laptop, menambah waktu ±20%</label>
       <div style="height:8px"></div>
       <button class="b p" id="runW" style="width:100%">Mulai Transkrip File</button>
+      <button class="b hide" id="stopW" style="width:100%;margin-top:6px">■ Hentikan</button>
       <div class="bar"><i id="wbar"></i></div>
       <p class="note" id="wstat">Belum ada proses.</p>
     </div>
@@ -812,9 +814,12 @@ batam => Batam
 
   // ---------- WHISPER WORKER (shared live + file) ----------
   const workerSrc = `
-    import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.1';
+    import { pipeline, env, AutoProcessor, WavLMForXVector } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.1';
     env.allowLocalModels = false;
-    try{ env.backends.onnx.wasm.numThreads = Math.max(1, Math.min(8, (navigator.hardwareConcurrency||4)-1)); }catch(e){}
+    try{ env.backends.onnx.wasm.numThreads = Math.max(1, Math.min(6, (navigator.hardwareConcurrency||4)-1)); }catch(e){}
+    let sproc=null, smodel=null;   // pengenal suara di worker yang sama (hemat memori)
+    async function embed(a){ if(!smodel){ sproc=await AutoProcessor.from_pretrained('Xenova/wavlm-base-plus-sv'); smodel=await WavLMForXVector.from_pretrained('Xenova/wavlm-base-plus-sv',{dtype:'q8'}); }
+      const o=await smodel(await sproc(a)); return Array.from(o.embeddings.data); }
     let asr=null, cur=null, device='wasm', chain=Promise.resolve();
     async function load(model){
       if (asr && cur===model) return;
@@ -831,6 +836,7 @@ batam => Batam
     const run = a => asr(a, { language:'indonesian', task:'transcribe', max_new_tokens: Math.min(220, Math.ceil(a.length/16000*7)+10), no_repeat_ngram_size:4, repetition_penalty:1.15 }).then(r => (r.text||'').trim());
     async function handle(d){
       try{
+        if (d.kind==='emb'){ const emb=await embed(d.audio); self.postMessage({type:'emb', id:d.id, emb}); return; }
         await load(d.model);
         if (d.kind==='load') return;
         if (d.kind==='live'){
@@ -866,7 +872,7 @@ batam => Batam
       if (m.type==='load' && m.p){
         if (m.p.status==='progress' && m.p.file){ files[m.p.file]=m.p.progress||0;
           const v=Object.values(files), avg=v.reduce((a,b)=>a+b,0)/v.length;
-          const txt=(store.get('rt_model_ok_'+mode_model,'')?'Memuat model dari tablet… ':'Mengunduh model (sekali saja)… ')+Math.round(avg)+'%';
+          const txt=(store.get('rt_model_ok_'+mode_model,'')?'Memuat model dari perangkat… ':'Mengunduh model (sekali saja)… ')+Math.round(avg)+'%';
           $('wstat').textContent=txt; $('wbar').style.width=avg+'%';
           if (recording && mode==='whisper') liveInfo(txt); else if (!recording && !stopping) $('state').textContent=txt;
         }
@@ -1254,6 +1260,9 @@ ${text}`;
   let pendingBlob=null, busy=false;
   $('audFile').onchange=()=>{ pendingBlob=$('audFile').files[0]||null; };
   if (isAndroid){ $('model').value='onnx-community/whisper-base'; $('wSpk').checked=false; $('wSpk').disabled=true; }
+  if (!canTrackSR || !SR){ const o=$('model').querySelector('option[value=google]'); o.disabled=true; o.textContent+=' — tidak tersedia di perangkat ini'; if($('model').value==='google') $('model').value= isAndroid?'onnx-community/whisper-base':'onnx-community/whisper-small'; }
+  else $('model').value = store.get('rt_fmodel','google');
+  $('model').addEventListener('change',()=>store.set('rt_fmodel',$('model').value));
   function durationOf(blob){ return new Promise(res=>{ const a=document.createElement('audio'); a.preload='metadata';
     a.onloadedmetadata=()=>res(isFinite(a.duration)?a.duration:0); a.onerror=()=>res(0); a.src=URL.createObjectURL(blob); }); }
   async function decode(blob){
@@ -1280,7 +1289,9 @@ ${text}`;
       $('wbar').style.width=m.pct+'%'; $('wstat').textContent='Mentranskrip… '+Math.round(m.pct)+'%';
     } else if (m.type==='done'){ busy=false; $('runW').disabled=false; $('wbar').style.width='100%'; $('wstat').textContent='Selesai ✔'; toast('Transkrip file selesai'); }
     else if (m.type==='part'){ const r=partWait[m.id]; if(r){ delete partWait[m.id]; r.res(m); } }
-    else if (m.type==='error'){ const r=partWait[m.id]; if(r){ delete partWait[m.id]; r.rej(new Error(m.msg)); return; }
+    else if (m.type==='emb'){ const r=embWait[m.id]; if(r){ delete embWait[m.id]; r(m.emb); } }
+    else if (m.type==='error'){ if (embWait[m.id]){ const r=embWait[m.id]; delete embWait[m.id]; r(null); return; }
+      const r=partWait[m.id]; if(r){ delete partWait[m.id]; r.rej(new Error(m.msg)); return; }
       busy=false; $('runW').disabled=false; $('wstat').textContent='Gagal: '+m.msg+' — pastikan ada internet saat pertama kali (untuk unduh model).'; }
   };
   const partWait={}; let partId=0;
@@ -1289,7 +1300,7 @@ ${text}`;
   // ===== pembicara untuk transkrip file =====
   const embWait={};
   function embedAudio(a){ return new Promise(res=>{ const v=voiced(a); if(!v) return res(null); const id='f'+Math.random().toString(36).slice(2);
-    embWait[id]=res; spkWorker().postMessage({id, audio:v},[v.buffer]); setTimeout(()=>{ if(embWait[id]){ delete embWait[id]; res(null); } },60000); }); }
+    embWait[id]=res; getWorker().postMessage({kind:'emb', id, audio:v},[v.buffer]); setTimeout(()=>{ if(embWait[id]){ delete embWait[id]; res(null); } },120000); }); }
   let FCENT=[], fMap={};
   function fAssign(emb){
     if(!emb) return null; let best=-1, bi=-1;
@@ -1322,7 +1333,8 @@ ${text}`;
     const total=audio.length/SR_, CH=30, model=$('model').value;
     const useSpk = $('wSpk').checked && !isAndroid;
     FCENT=[]; fMap={}; renderWSpk();
-    if (useSpk){ $('wstat').textContent='Menyiapkan pengenal suara…'; spkWorker().postMessage({kind:'load'}); }
+    if (model==='google'){ await googleFile(pendingBlob, audio, total, useSpk); audio=null; busy=false; $('runW').disabled=false; return; }
+    if (spkW && !recording){ try{ spkW.terminate(); }catch(e){} spkW=null; spkReady=false; }   // bebaskan memori pengenal suara mode live
     $('wout').value += ($('wout').value?'\n\n':'') + '=== '+title+' — '+stamp()+' (durasi '+fmt(total)+') ===\n';
     // kirim per potongan 30 dtk supaya memori tidak penuh (file panjang)
     const tStart=Date.now();
@@ -1359,6 +1371,45 @@ ${text}`;
     }
     audio=null; busy=false; $('runW').disabled=false;
   };
+  // ===== Transkrip file dengan mesin Google: audio diputar senyap ke pengenal suara Google =====
+  let fileStop=null;
+  $('stopW').onclick=()=>{ fileStop && fileStop(); };
+  function googleFile(blob, audio, total, useSpk){
+    return new Promise(async done=>{
+      const el=new Audio(); el.src=URL.createObjectURL(blob); el.preload='auto';
+      const AC=window.AudioContext||window.webkitAudioContext; const ctx=new AC();
+      const src=ctx.createMediaElementSource(el); const dest=ctx.createMediaStreamDestination(); src.connect(dest);   // tidak ke speaker
+      const track=dest.stream.getAudioTracks()[0];
+      let finished=false, lastCut=0, prevFinal='', doneIdx=0, r=null, tStart=Date.now(), lastL=null, q=Promise.resolve();
+      const end=(msg)=>{ if(finished) return; finished=true; try{ r&&r.stop(); }catch(e){} try{ el.pause(); }catch(e){} try{ ctx.close(); }catch(e){}
+        $('stopW').classList.add('hide'); fileStop=null;
+        q.then(()=>{ $('wbar').style.width=(msg?$('wbar').style.width:'100%'); $('wstat').textContent = msg || ('Selesai ✔ ('+fmt((Date.now()-tStart)/1000)+')'); if(!msg) toast('Transkrip file selesai'); done(); }); };
+      fileStop=()=>end('Dihentikan di posisi '+fmt(el.currentTime)+' / '+fmt(total));
+      $('stopW').classList.remove('hide');
+      const writeLine=(text, at0, at1)=>{ q=q.then(async()=>{
+        const ct=correct(clean(text)); if(!ct || HALU.test(ct)) return;
+        let L=null;
+        if (useSpk){ const a0=Math.max(0,Math.floor(at0*SR_)), a1=Math.min(audio.length, Math.floor(at1*SR_)); if(a1-a0>SR_) L=fAssign(await embedAudio(audio.slice(a0,a1))); }
+        const lbl=L?fName(L)+': ':'';
+        if (L && L===lastL && !$('wout').value.endsWith('\n\n')) $('wout').value=$('wout').value.replace(/\n$/,' ')+ct+'\n';
+        else $('wout').value += '['+fmt(at0)+'] '+lbl+ct+'\n';
+        lastL=L; $('wout').scrollTop=$('wout').scrollHeight; }); };
+      const mk=()=>{ const x=new SR(); x.lang='id-ID'; x.continuous=true; x.interimResults=true;
+        x.onstart=()=>{ doneIdx=0; prevFinal=''; };
+        x.onresult=ev=>{ for(let i=ev.resultIndex;i<ev.results.length;i++){ const res=ev.results[i];
+          if(res.isFinal && i>=doneIdx){ doneIdx=i+1; let t=res[0].transcript.trim();
+            if(prevFinal && t.toLowerCase().startsWith(prevFinal.toLowerCase())) t=t.slice(prevFinal.length).trim(); prevFinal=res[0].transcript.trim();
+            const now=el.currentTime; writeLine(t, Math.max(lastCut, now-20), now); lastCut=now; } } };
+        x.onerror=e=>{ if(e.error==='not-allowed'||e.error==='service-not-allowed') end('Gagal: izin mesin suara Google ditolak'); else if(e.error==='network') end('Gagal: mesin Google butuh internet'); };
+        x.onend=()=>{ if(!finished && !el.ended){ setTimeout(()=>{ if(!finished){ r=mk(); try{ r.start(track); }catch(e){} } },50); } };
+        return x; };
+      el.onended=()=>setTimeout(()=>end(), 2500);   // beri waktu kalimat terakhir selesai
+      el.ontimeupdate=()=>{ const pct=el.currentTime/total*100; $('wbar').style.width=pct+'%'; $('wstat').textContent='Mentranskrip (Google)… '+Math.round(pct)+'% (posisi '+fmt(el.currentTime)+' / '+fmt(total)+') · sisa ±'+fmt(total-el.currentTime); };
+      el.onerror=()=>end('Gagal: audio tidak bisa diputar');
+      try{ await ctx.resume(); r=mk(); r.start(track); await el.play(); tStart=Date.now(); }
+      catch(e){ end('Gagal memulai: '+(e&&e.message||e)); }
+    });
+  }
   $('wcopy').onclick=()=>copy($('wout').value);
   $('wtxt').onclick=()=>download('transkrip_file.txt', new Blob([$('wout').value],{type:'text/plain'}));
   $('wsave').onclick=()=>saveHist((pendingBlob&&pendingBlob.name)||'Transkrip file', $('wout').value);
