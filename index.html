@@ -1351,7 +1351,9 @@ ${text}`;
         let e=0; for(let i=0;i<part.length;i+=8) e+=part[i]*part[i];
         const pct0=s0/audio.length*100;
         if (Math.sqrt(e/(part.length/8)) >= 0.004){
-          const m = await runPart(part, s0/SR_, model, useSpk);
+          let m;
+          try{ m = await runPart(useSpk?part.slice():part, s0/SR_, model, useSpk); }
+          catch(err){ if(!useSpk) throw err; m = await runPart(part, s0/SR_, model, false); }   // Whisper gagal beri waktu per kalimat → tanpa label
           if (useSpk && m.segs && m.segs.length){
             let lastL=null;
             for (const g of m.segs){
