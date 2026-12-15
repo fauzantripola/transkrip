@@ -1,0 +1,1317 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0f766e">
+<title>Rekam & Transkrip Meeting</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  :root{--bg:#f6f7f9;--card:#fff;--ink:#16202a;--mute:#6b7785;--line:#e3e7ec;--pri:#0f766e;--pri2:#115e59;--red:#dc2626;--soft:#ecfdf5}
+  @media (prefers-color-scheme:dark){:root{--bg:#0e1419;--card:#172028;--ink:#e6edf3;--mute:#8b98a5;--line:#2a3640;--soft:#10302c}}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);line-height:1.5}
+  header{background:var(--pri);color:#fff;padding:14px 16px}
+  header h1{margin:0;font-size:18px}
+  header p{margin:2px 0 0;font-size:13px;opacity:.85}
+  main{max-width:820px;margin:0 auto;padding:12px}
+  .tabs{display:flex;gap:6px;margin-bottom:12px;overflow-x:auto}
+  .tab{flex:1;min-width:110px;padding:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;font-size:14px;cursor:pointer}
+  .tab.on{background:var(--pri);color:#fff;border-color:var(--pri)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  button.b{padding:10px 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:14px;cursor:pointer}
+  button.b:disabled{opacity:.45;cursor:not-allowed}
+  button.p{background:var(--pri);color:#fff;border-color:var(--pri)}
+  #recBtn{width:100%;padding:16px;font-size:17px;font-weight:600;border-radius:12px}
+  #recBtn.live{background:var(--red);border-color:var(--red)}
+  #pauseBtn{width:100%;margin-top:8px;padding:13px;font-size:16px;font-weight:600;border-radius:12px}
+  #pauseBtn.resume{background:#d97706;border-color:#d97706;color:#fff}
+  .dot.pause{background:#d97706}
+  .stat{display:flex;justify-content:space-between;font-size:13px;color:var(--mute);margin-top:8px}
+  .dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--mute);margin-right:6px}
+  .dot.live{background:var(--red);animation:bl 1s infinite}
+  @keyframes bl{50%{opacity:.25}}
+  label.chk{font-size:13px;color:var(--mute);display:flex;gap:6px;align-items:center;margin-top:10px}
+  #live{min-height:44px;color:var(--mute);font-style:italic;font-size:14px;margin-top:8px}
+  textarea{width:100%;min-height:280px;border:1px solid var(--line);border-radius:10px;padding:10px;font:14px/1.55 ui-monospace,Menlo,Consolas,monospace;background:var(--bg);color:var(--ink);resize:vertical}
+  input[type=text],select,input[type=file]{width:100%;padding:9px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font-size:14px}
+  h2{font-size:15px;margin:0 0 8px}
+  .note{font-size:12.5px;color:var(--mute);margin:6px 0 0}
+  .warn{background:#fef3c7;color:#78350f;border-radius:10px;padding:10px;font-size:13px;margin-bottom:12px;display:none}
+  .bar{height:8px;background:var(--line);border-radius:6px;overflow:hidden;margin-top:8px}
+  .bar i{display:block;height:100%;width:0;background:var(--pri);transition:width .2s}
+  .hist{border-top:1px solid var(--line);padding:10px 0;display:flex;justify-content:space-between;gap:8px;align-items:center}
+  .hist:first-child{border-top:0}
+  .hist small{color:var(--mute)}
+  #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#111;color:#fff;padding:9px 14px;border-radius:9px;font-size:13px;opacity:0;transition:.25s;pointer-events:none}
+  #toast.on{opacity:.92}
+  audio{width:100%;margin-top:8px}
+  .hide{display:none!important}
+  .grid{display:block}
+  .bigbtns button.b{padding:13px 16px;font-size:15px}
+  #out,#wout{font-size:16px}
+  @media (min-width:900px){
+    main{max-width:1400px;padding:16px 20px}
+    header{display:flex;justify-content:space-between;align-items:center;padding:14px 24px}
+    header h1{font-size:22px}
+    .grid{display:grid;grid-template-columns:minmax(320px,380px) 1fr;gap:16px;align-items:start}
+    .grid>.card{margin-bottom:0}
+    #recBtn{padding:28px;font-size:22px}
+    #timer{font-size:28px;font-weight:600;color:var(--ink)}
+    #out{min-height:calc(100vh - 260px)}
+    #live{font-size:17px;min-height:90px}
+  }
+  #interim{margin-top:8px;padding:10px 12px;border-radius:10px;background:var(--soft);font-size:18px;line-height:1.45;min-height:48px;color:var(--ink)}
+  #interim::before{content:"🗣️ ";}
+  @media (min-width:900px){ #out{min-height:calc(100vh - 330px)} }
+  a.b{display:inline-block;color:var(--ink)} a.b.p{color:#fff}
+  .grid2{display:block}
+  @media (min-width:900px){ .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px} .grid2>.card{margin-bottom:12px} }
+  code{background:var(--bg);padding:1px 5px;border-radius:5px;font-size:12px}
+  .aimodal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px;z-index:20}
+  .aimodal.hide{display:none!important}
+  .aicard{max-width:760px;width:100%;max-height:92vh;overflow:auto}
+  .mapi{display:flex;align-items:center;gap:6px;margin:0 10px 6px 0}
+  .mapi b{display:inline-block;min-width:96px}
+  .mapi input{width:170px}
+  .spk{padding:8px 12px;border-radius:20px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:14px;cursor:pointer}
+  .spk.on{background:#7c3aed;border-color:#7c3aed;color:#fff}
+  .fx{display:inline-flex;align-items:center;gap:4px;margin:0 6px 6px 0;padding:4px 6px 4px 10px;border-radius:16px;background:#fef3c7;color:#78350f;font-size:13px}
+  .fx s{opacity:.7} .fx button{border:0;background:transparent;cursor:pointer;font-size:14px;padding:2px 4px}
+  button.b.tg{background:#229ED9;border-color:#229ED9;color:#fff}
+  .hbtn{background:rgba(255,255,255,.15);color:#fff;border:1px solid rgba(255,255,255,.35);border-radius:9px;padding:8px 12px;font-size:14px;cursor:pointer}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>🎙️ Rekam & Transkrip Meeting</h1>
+  <p>Bahasa Indonesia · gratis · Chrome laptop & tablet</p>
+  <p style="font-size:12px;opacity:.75;margin-top:2px">Created by Fauzan · Tripola</p></div>
+  <button class="hbtn" id="fsBtn" style="margin-top:6px">⛶ Layar Penuh</button>
+</header>
+<main>
+  <div id="warn" class="warn"></div>
+
+  <div class="tabs">
+    <button class="tab on" data-t="live">Rekam Live</button>
+    <button class="tab" data-t="file">Transkrip File Audio</button>
+    <button class="tab hide" data-t="kamus" id="tabKamus">Kamus & Materi</button>
+    <button class="tab" data-t="hist">Riwayat</button>
+  </div>
+
+  <!-- TAB LIVE -->
+  <section id="t-live" class="grid">
+    <div class="card">
+      <input type="text" id="judul" placeholder="Judul meeting (mis. Rapat Progres FTTH Medan)">
+      <div style="height:8px"></div>
+      <input type="text" id="peserta" placeholder="Nama peserta (opsional, pisahkan koma) — mis. Bang Fauzan, Kak Wulan, Mbak Putri">
+      <div class="row" id="spkBtns" style="margin-top:6px"></div>
+      <p class="note hide" id="spkNote" style="margin-top:2px">Ketuk nama saat orang itu mulai bicara → kalimat berikutnya diberi label namanya. Ketuk lagi untuk melepas.</p>
+      <div style="height:8px"></div>
+      <select id="engine">
+        <option value="google">Google – akurat, instan, butuh internet (disarankan)</option>
+        <option value="onnx-community/whisper-small">Whisper Small – offline, akurasi sedang</option>
+        <option value="onnx-community/whisper-base">Whisper Base – offline, kurang akurat</option>
+      </select>
+      <p class="note" id="engNote"></p>
+      <select id="source" style="margin-top:6px">
+        <option value="mic">🎤 Sumber: Mikrofon (semua suara di ruangan)</option>
+        <option value="laptop">💻 Sumber: Suara laptop saja (Zoom/YouTube) — suara luar diabaikan</option>
+        <option value="mix">🎧 Sumber: Suara laptop + mic saya (pakai headset)</option>
+      </select>
+      <p class="note" id="srcNote"></p>
+      <div style="height:8px"></div>
+      <button id="recBtn" class="b p">● Mulai Rekam</button>
+      <button id="pauseBtn" class="b hide">⏸ Pause</button>
+      <div class="stat"><span><span id="dot" class="dot"></span><span id="state">Siap</span></span><span id="timer">00:00</span></div>
+      <label class="chk"><input type="checkbox" id="saveAudio"> Simpan juga file audio (cadangan, bisa diunduh setelah selesai)</label>
+      <label class="chk"><input type="checkbox" id="useTs" checked> Tampilkan jam [jj:mm:dd] di tiap kalimat</label>
+      <label class="chk"><input type="checkbox" id="kamusChk" checked> 📖 Koreksi istilah otomatis (kamus tim FTTH/FWA)</label>
+      <label class="chk"><input type="checkbox" id="spkAuto"> 🧑‍🤝‍🧑 Kenali pembicara otomatis dari suara (beta) — label Pembicara A, B, C…</label>
+      <p class="note" id="spkAutoNote" style="margin-top:2px"></p>
+      <label class="chk"><input type="checkbox" id="nsChk" checked> 🔇 Saring suara bising mic (noise suppression + peredam gema + penguat suara otomatis)</label>
+      <p class="note" id="nsNote" style="margin-top:2px"></p>
+      <div id="live"></div>
+    </div>
+
+    <div class="card">
+      <h2>Transkrip (bisa diedit)</h2>
+      <textarea id="out" placeholder="Hasil transkrip muncul di sini…"></textarea>
+      <div id="interim" class="hide"></div>
+      <div id="spkMap" class="hide" style="margin-top:10px;padding:10px;border:1px solid var(--line);border-radius:10px">
+        <div class="note" style="margin:0 0 6px"><b>🧑‍🤝‍🧑 Pembicara terdeteksi</b> — isi nama sekali, semua label di transkrip ikut berganti. Dua huruf boleh diisi nama yang sama (digabung).</div>
+        <div class="row" id="spkMapRows"></div>
+        <datalist id="pesertaList"></datalist>
+        <div class="row" style="margin-top:8px"><button class="b p" id="spkApply">✔ Terapkan nama</button></div>
+      </div>
+      <div id="fixLog" class="hide"><div class="note" style="margin:8px 0 4px"><b>📖 Koreksi kamus terakhir</b> — ↩ batalkan · 🚫 jangan koreksi kata ini lagi (di perangkat ini)</div><div id="fixList"></div></div>
+      <div class="row bigbtns" style="margin-top:10px">
+        <button class="b p" id="shareBtn">Bagikan (WA/Drive)</button>
+        <button class="b tg" id="tgBtn">✈️ Telegram</button>
+        <button class="b" id="qBtn">❓ Daftar Pertanyaan</button>
+        <button class="b" id="copyBtn">Salin</button>
+        <button class="b" id="txtBtn">Unduh .txt</button>
+        <button class="b" id="saveBtn">Simpan ke Riwayat</button>
+        <button class="b" id="fixBtn">📖 Terapkan Kamus</button>
+        <button class="b p" id="aiBtn">✨ Rapikan dengan AI</button>
+        <button class="b" id="clrBtn">Bersihkan</button>
+      </div>
+      <div id="qBox" class="hide" style="margin-top:12px">
+        <h2 id="qTitle">Pertanyaan</h2>
+        <textarea id="qOut" style="min-height:160px"></textarea>
+        <div class="row" style="margin-top:8px"><button class="b p" id="qCopy">Salin Pertanyaan</button><button class="b" id="qClose">Tutup</button></div>
+      </div>
+      <div id="audioBox" class="hide">
+        <audio id="player" controls></audio>
+        <div class="row" style="margin-top:6px">
+          <button class="b" id="audBtn">Unduh Audio</button>
+          <button class="b" id="audToWhisper">Transkrip ulang audio ini (Whisper)</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB FILE -->
+  <section id="t-file" class="hide">
+    <div class="card">
+      <h2>Transkrip file rekaman (offline, Whisper AI)</h2>
+      <p class="note" style="margin-top:0">Untuk rekaman Zoom/WA/perekam HP (mp3, m4a, wav, webm, ogg, mp4). Lebih akurat dari mode live, tapi lebih lambat. Model diunduh sekali saat pertama dipakai (butuh internet), selanjutnya tersimpan di browser.</p>
+      <div style="height:8px"></div>
+      <input type="file" id="audFile" accept="audio/*,video/*">
+      <div style="height:8px"></div>
+      <select id="model">
+        <option value="onnx-community/whisper-base">Cepat – Whisper Base (±80 MB, cocok untuk HP)</option>
+        <option value="onnx-community/whisper-small" selected>Akurat – Whisper Small (±250 MB, disarankan untuk laptop)</option>
+      </select>
+      <div style="height:10px"></div>
+      <button class="b p" id="runW" style="width:100%">Mulai Transkrip File</button>
+      <div class="bar"><i id="wbar"></i></div>
+      <p class="note" id="wstat">Belum ada proses.</p>
+    </div>
+    <div class="card">
+      <h2>Hasil</h2>
+      <textarea id="wout" placeholder="Hasil transkrip file muncul di sini…"></textarea>
+      <div class="row" style="margin-top:10px">
+        <button class="b p" id="wshare">Bagikan</button>
+        <button class="b tg" id="wtgBtn">✈️ Telegram</button>
+        <button class="b" id="wcopy">Salin</button>
+        <button class="b" id="wtxt">Unduh .txt</button>
+        <button class="b" id="wsave">Simpan ke Riwayat</button>
+        <button class="b p" id="waiBtn">✨ Rapikan dengan AI</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB KAMUS & MATERI -->
+  <section id="t-kamus" class="hide">
+    <div class="grid2">
+      <div class="card">
+        <h2>📄 Materi / Agenda Meeting</h2>
+        <p class="note" style="margin-top:0">Tempel agenda, materi, daftar lokasi, nama peserta, atau isi undangan meeting <b>sebelum mulai rekam</b>. Singkatan (ODP, PID…) dan nama (Telkom Akses, Pak Mirza…) di dalamnya otomatis dipakai untuk mengoreksi transkrip.</p>
+        <textarea id="materi" style="min-height:200px" placeholder="Contoh:&#10;Agenda Review Progres FTTH Sumbagut&#10;1. Progres ODP Medan & Batam&#10;2. Opname BOQ subkon Pak Mirza&#10;3. Termin MyRepublic & Telkom Akses"></textarea>
+        <p class="note" id="materiInfo"></p>
+        <div class="row" style="margin-top:8px"><button class="b" id="materiClr">Kosongkan Materi</button></div>
+      </div>
+      <div class="card">
+        <h2>📖 Kamus Istilah (koreksi otomatis)</h2>
+        <p class="note" style="margin-top:0">Satu baris satu aturan: <code>salah dengar | variasi lain =&gt; tulisan benar</code>. Baris diawali # diabaikan. Berlaku untuk rekam live, transkrip file, dan teks yang ditempel (tombol “Terapkan Kamus”).</p>
+        <textarea id="kamus" style="min-height:260px"></textarea>
+        <div class="row" style="margin-top:8px">
+          <button class="b p" id="kamusSave">Simpan Kamus</button>
+          <button class="b" id="kamusReset">Kembalikan Default</button>
+        </div>
+        <p class="note" id="kamusInfo"></p>
+        <p class="note hide" id="kamusLock">🔒 Kamus dikelola admin. Butuh istilah baru? Sampaikan ke admin, atau tulis istilahnya di kotak Materi (otomatis dipakai).</p>
+      </div>
+    </div>
+    <div class="card">
+      <h2>➕ Kamus Tambahan Saya <span class="note" style="font-weight:400">(bisa diubah semua orang, tersimpan di perangkat ini)</span></h2>
+      <p class="note" style="margin-top:0">Setelah ✨ Rapikan dengan AI, Claude memberi bagian <b>KAMUS BARU</b>. Salin bagian itu → tempel di kotak kiri → <b>Tambahkan</b>. Kamus jadi makin pintar setiap meeting.</p>
+      <div class="grid2">
+        <div>
+          <textarea id="kNew" style="min-height:140px" placeholder="Tempel KAMUS BARU dari Claude di sini, contoh:&#10;klaster | kluster => Cluster&#10;brekdon => Breakdown"></textarea>
+          <div class="row" style="margin-top:8px"><button class="b p" id="kAdd">➕ Tambahkan ke Kamus Saya</button></div>
+        </div>
+        <div>
+          <textarea id="kamusUser" style="min-height:140px" placeholder="Belum ada tambahan."></textarea>
+          <div class="row" style="margin-top:8px"><button class="b" id="kUserSave">Simpan Perubahan</button><button class="b" id="kUserCopy">Salin (kirim ke admin)</button></div>
+        </div>
+      </div>
+      <p class="note" id="kUserInfo"></p>
+    </div>
+    <div class="card">
+      <h2>🧪 Coba kamus</h2>
+      <input type="text" id="kTest" placeholder="Ketik kalimat, mis: progres o d p medan dan bok my republik sudah opnam">
+      <p class="note" id="kOut"></p>
+    </div>
+  </section>
+
+  <!-- TAB HIST -->
+  <section id="t-hist" class="hide">
+    <div class="card"><h2>Riwayat transkrip</h2>
+      <div class="row" style="margin-bottom:10px">
+        <button class="b p" id="expBtn">⬆️ Ekspor Riwayat</button>
+        <label class="b" style="cursor:pointer">⬇️ Impor Riwayat<input type="file" id="impFile" accept=".json,application/json" style="display:none"></label>
+      </div>
+      <p class="note" id="histUsage" style="margin:0 0 8px"></p>
+      <div id="histList"></div>
+      <p class="note">Tersimpan di browser perangkat ini. Pakai Ekspor → kirim file ke laptop/tablet lain → Impor, untuk memindahkan atau backup.</p></div>
+  </section>
+
+  <!-- PANEL AI -->
+  <div id="aiBox" class="hide aimodal"><div class="card aicard">
+    <h2>✨ Rapikan dengan AI</h2>
+    <p class="note" style="margin-top:0">Perintah + transkrip + materi + kamus sudah <b>tersalin</b>. Buka Claude, tempel, kirim. Hasil: teks yang dikoreksi dari konteks + notulen + <b>KAMUS BARU</b>.<br>👉 Salin bagian KAMUS BARU dari jawaban Claude → tab <b>Kamus & Materi</b> → <b>➕ Tambahkan ke Kamus Saya</b>.</p>
+    <textarea id="aiText" style="min-height:220px"></textarea>
+    <div class="row" style="margin-top:8px">
+      <a class="b p" href="https://claude.ai/new" target="_blank" rel="noopener" style="text-decoration:none">Buka Claude ↗</a>
+      <button class="b" id="aiCopy">Salin lagi</button>
+      <button class="b" id="aiShare">Bagikan</button>
+      <button class="b" id="aiClose">Tutup</button>
+    </div>
+  </div></div>
+</main>
+<p style="text-align:center;font-size:12px;color:var(--mute);margin:8px 0 18px">Rekam & Transkrip Meeting · Created by Fauzan · Tripola</p>
+<div id="toast"></div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const isAndroid = /Android/i.test(navigator.userAgent)
+    || (navigator.userAgentData && navigator.userAgentData.platform === 'Android')
+    || (/Linux/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const SR_ = 16000;
+  const toast = (m,ms) => { const t=$('toast'); t.textContent=m; t.classList.add('on'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('on'),ms||2400); };
+  const warn = m => { const w=$('warn'); w.innerHTML=m; w.style.display='block'; };
+  const fmt = s => { s=Math.max(0,Math.floor(s)); const h=Math.floor(s/3600), m=Math.floor(s%3600/60), x=s%60;
+    return (h?String(h).padStart(2,'0')+':':'')+String(m).padStart(2,'0')+':'+String(x).padStart(2,'0'); };
+  const stamp = () => { const d=new Date(); return d.toLocaleDateString('id-ID')+' '+d.toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}); };
+  const safeName = s => (s||'transkrip').replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'_').slice(0,60) || 'transkrip';
+  const store = { get(k,d){ try{ const v=localStorage.getItem(k); return v==null?d:v; }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem(k,v); }catch(e){} } };
+
+  // tabs
+  document.querySelectorAll('.tab').forEach(b => b.onclick = () => {
+    document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x===b));
+    ['live','file','kamus','hist'].forEach(t=>$('t-'+t).classList.toggle('hide',t!==b.dataset.t));
+    if (b.dataset.t==='hist') renderHist();
+  });
+
+  const insecure = !window.isSecureContext || location.protocol === 'content:';
+  const insecureMsg = '⛔ Mikrofon diblokir karena halaman dibuka dari <b>'+location.protocol+'//</b> (mis. dari Telegram/File Manager). Buka lewat link <b>https://transkrip-fauzan.netlify.app</b>.';
+  if (insecure) warn(insecureMsg);
+
+  // engine choice
+  $('engine').value = store.get('rt_engine2', 'google');
+  function engNote(){
+    const v=$('engine').value;
+    $('engNote').textContent = v==='google'
+      ? 'Mesin Google: teks muncul seketika, butuh internet.'
+      : 'Mic merekam terus tanpa putus. Teks muncul per potongan ±5–15 detik. Model diunduh sekali saat pertama (butuh internet), setelah itu bisa offline.';
+    $('saveAudio').disabled = recording;
+  }
+  $('engine').onchange = () => { store.set('rt_engine2',$('engine').value); engNote(); srcNote(); };
+  $('saveAudio').checked = store.get('rt_saveAudio','1')==='1';
+  $('saveAudio').onchange = () => store.set('rt_saveAudio', $('saveAudio').checked?'1':'0');
+
+  // ---------- shared state ----------
+  const out=$('out'), live=$('live');
+  let recording=false, paused=false, pausedMs=0, pauseAt=0, mode='', t0=0, tick=null, headerDone=false, sessStart=0;
+  const elapsed = () => (Date.now()-t0-pausedMs-(paused?Date.now()-pauseAt:0))/1000;
+  let stream=null, mediaRec=null, chunks=[], audioBlob=null, lastFinal='';
+  out.value = store.get('rt_draft','');
+  out.addEventListener('input',()=>store.set('rt_draft', out.value));
+
+  // ---------- SUMBER SUARA ----------
+  const chromeVer = (()=>{ try{ const b=(navigator.userAgentData&&navigator.userAgentData.brands)||[]; const x=b.find(z=>/Chrome|Chromium|Edge/.test(z.brand)); if(x) return +x.version; }catch(e){} const m=navigator.userAgent.match(/(?:Chrome|Edg)\/(\d+)/); return m?+m[1]:0; })();
+  const canCapture = !isAndroid && !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
+  const canTrackSR = canCapture && chromeVer >= 135;
+  let capStreams=[], curTrack=null, mixCtx=null;
+  function srcNote(){
+    const v=$('source').value, g=$('engine').value==='google';
+    if (v==='mic'){ $('srcNote').textContent='Merekam semua suara yang terdengar mic: speaker laptop + orang di ruangan.'; return; }
+    if (g && !canTrackSR){ $('srcNote').textContent='⚠️ Butuh Chrome laptop versi 135 ke atas (sekarang: '+(chromeVer||'?')+'). Update Chrome, atau pilih mesin Whisper.'; return; }
+    $('srcNote').innerHTML = (v==='laptop'
+      ? 'Hanya suara yang keluar dari laptop. Suara ruangan & suara Bapak sendiri <b>tidak</b> ikut.'
+      : 'Suara laptop + suara Bapak dari mic headset. Cocok untuk Zoom pakai headset.')
+      + '<br>Saat Mulai: pilih <b>Seluruh layar</b> → centang <b>“Bagikan juga audio sistem”</b> → Bagikan. (Zoom di Chrome: pilih tab Zoom + “Bagikan audio tab”.)';
+  }
+  $('source').value = store.get('rt_source','mic');
+  if (!canCapture){ [...$('source').options].forEach(o=>{ if(o.value!=='mic'){ o.disabled=true; o.textContent+=' (hanya Chrome laptop)'; } }); $('source').value='mic'; }
+  $('source').onchange = () => { store.set('rt_source',$('source').value); srcNote(); nsNote(); };
+  async function getSourceTrack(){
+    const src=$('source').value;
+    if (src==='mic'){
+      if (!$('nsChk').checked) return null;
+      if (mode==='google' && !canTrackSR) return null;          // Android/Chrome lama: penyaringan diatur sistem
+      if (mode!=='google') return null;                          // Whisper sudah pakai mic tersaring
+      const ms = await navigator.mediaDevices.getUserMedia({audio:{noiseSuppression:true,echoCancellation:true,autoGainControl:true,channelCount:1}});
+      capStreams.push(ms); return ms.getAudioTracks()[0];
+    }
+    if (mode==='google' && !canTrackSR) throw new Error('Mode suara laptop dengan mesin Google butuh Chrome laptop versi 135+. Update Chrome dulu.');
+    const ds = await navigator.mediaDevices.getDisplayMedia({ video:true, audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}, systemAudio:'include', selfBrowserSurface:'exclude', surfaceSwitching:'include' });
+    capStreams.push(ds);
+    const at = ds.getAudioTracks()[0];
+    if (!at) throw new Error('NOAUDIO');
+    at.addEventListener('ended',()=>{ if(recording){ toast('Berbagi suara laptop dihentikan'); stop(); } });
+    if (src==='laptop') return at;
+    const ms = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+    capStreams.push(ms);
+    mixCtx = new (window.AudioContext||window.webkitAudioContext)(); const dest=mixCtx.createMediaStreamDestination();
+    mixCtx.createMediaStreamSource(new MediaStream([at])).connect(dest);
+    mixCtx.createMediaStreamSource(ms).connect(dest);
+    return dest.stream.getAudioTracks()[0];
+  }
+  function releaseSource(){
+    capStreams.forEach(s=>s.getTracks().forEach(t=>{ try{t.stop();}catch(e){} })); capStreams=[]; curTrack=null;
+    try{ mixCtx && mixCtx.close(); }catch(e){} mixCtx=null;
+  }
+  function startRec(r){
+    if (curTrack){ try{ r.start(curTrack); return; }catch(e){ console.log('start(track) gagal, pakai mic bawaan', e); curTrack=null; } }
+    r.start();
+  }
+  function nsNote(){
+    const g=$('engine').value==='google', mic=$('source').value==='mic';
+    let t='';
+    if (!$('nsChk').checked) t='Penyaringan mati: semua suara masuk apa adanya.';
+    else if (!mic) t='Suara laptop diambil langsung (sudah jernih). Penyaringan berlaku untuk mic di mode “laptop + mic”.';
+    else if (g && !canTrackSR) t='Di perangkat ini penyaring mic diatur oleh sistem/Chrome (tidak bisa dipaksa dari aplikasi).';
+    else t='Aktif ✔ — dengung, kipas, dan gema dikurangi sebelum ditranskrip.';
+    $('nsNote').textContent=t;
+  }
+  $('nsChk').checked = store.get('rt_ns','1')==='1';
+  $('nsChk').onchange=()=>{ store.set('rt_ns',$('nsChk').checked?'1':'0'); nsNote(); };
+
+  function setUI(on){
+    $('recBtn').textContent = on ? '■ Stop Rekam' : '● Mulai Rekam';
+    $('recBtn').classList.toggle('live',on);
+    $('pauseBtn').classList.toggle('hide',!on); $('pauseBtn').textContent='⏸ Pause'; $('pauseBtn').classList.remove('resume'); $('dot').classList.remove('pause');
+    $('dot').classList.toggle('live',on);
+    $('state').textContent = on ? 'Merekam…' : 'Siap';
+    $('saveAudio').disabled = on; $('engine').disabled = on; $('source').disabled = on; $('nsChk').disabled = on; $('spkAuto').disabled = on || !spkOK;
+  }
+  function writeHeader(){
+    if (headerDone) return; headerDone=true;
+    if (out.value && !out.value.endsWith('\n')) out.value+='\n';
+    if (out.value) out.value += '\n';
+    sessStart = out.value.length;
+    out.value += '=== '+($('judul').value||'Meeting')+' — '+stamp()+' ===\n';
+  }
+  const HALU = /(terima kasih (telah|sudah|atas) (menonton|menyaksikan))|subtitle|amara\.org|sampai jumpa di video|jangan lupa (like|subscribe)|^\W*$/i;
+  function clean(t){
+    t = (t||'').replace(/\[[^\]]*\]|\([^)]*\)|\*[^*]*\*|♪/g,' ');          // buang [..] (..) *..* (penanda non-ucapan)
+    t = t.replace(/\s+/g,' ').trim();
+    for (let i=0;i<3;i++) t = t.replace(/\b(\S+(?:\s+\S+){0,5}?)(?:[\s,.;!?-]+\1\b){2,}/gi,'$1');  // kata/frasa berulang ≥3x → 1x
+    const w = t.toLowerCase().split(/\s+/).filter(Boolean);
+    if (w.length >= 12 && new Set(w).size / w.length < 0.35) return '';     // masih loop → buang
+    return t.trim();
+  }
+  const QW = /(^|\s)(apa|apakah|kapan|berapa|siapa|bagaimana|gimana|gmn|kenapa|mengapa|kok|di ?mana|ke ?mana|dari ?mana|yang mana|mana yang|bisakah|bolehkah|sudahkah|benarkah|adakah|haruskah|maukah)(\s|$|\?)|\w+kah\b|\b(bisa|boleh|sudah|udah|ada|jadi|mau)\s+(nggak|gak|enggak|ndak)\b|\b(bisa|boleh|sudah|udah|ada|jadi|mau)\s+(tidak|belum)\s*$|\b(ya|kan|bukan|gitu|toh)\s*\??\s*$|\?/i;
+  const QW2 = /\b(sudah|udah|jadi)\b.*\bbelum\s*$|\b(mau|ingin|boleh|izin) (tanya|bertanya)\b|\bpertanyaan(nya)?\b/i;
+  const NOTQ = /\b(apa adanya|apa ?pun|siapa ?pun|kapan ?pun|bagaimana ?pun|di ?mana ?pun|mana ?pun|berapa ?pun)\b/gi;
+  const isQ = t => { const x=t.trim().replace(NOTQ,' '); return QW.test(x) || QW2.test(x); };
+const DEFAULT_KAMUS = `# ===== Kamus Istilah default — boleh diubah =====
+# format:  salah dengar | variasi lain => tulisan benar
+# --- istilah FTTH/FWA ---
+o d p | odp | o dp | od p => ODP
+o d c | odc => ODC
+o l t | olt => OLT
+o n t | ont => ONT
+o t d r | otdr | o tdr => OTDR
+f t t h | ftth | ef te te ha | eftiteha => FTTH
+f w a | fwa | ef we a => FWA
+b o q | boq | bok | bo q | biokyu => BOQ
+n t p | ntp => NTP
+p i d | pid => PID
+b a s t | bast => BAST
+b a u t => BAUT
+s p k | spk => SPK
+k m z | kmz => KMZ
+k m l | kml => KML
+p i c | pic => PIC
+splaising | splising | spliser | splicing => splicing
+opnam | op name | opname | upname => opname
+sub kon | subkon | sapkon => subkon
+termin | termen => termin
+# --- istilah proyek & cluster (frasa panjang dulu) ---
+merge cluster | merge klaster | merj cluster | merj klaster | mers klaster | merge kluster => Merge Cluster
+rename cluster | rename klaster | rinem klaster | rinem cluster | re name cluster => Rename Cluster
+treatment cluster | treatment klaster | tritmen klaster | tritmen cluster | treatmen cluster => Treatment Cluster
+ojek name cluster | ojek name klaster | project kopling cluster | project kopling klaster | project nem cluster => Project Name Cluster
+cluster | klaster | kluster | claster | klister => Cluster
+home pass | homepass | hompas | hom pas | hom pass | home pas => Homepass
+boundary | boundari | bondari | baundari | bondary => Boundary
+donasi approve | donasi aprove | donasi apruf | donasi aprup | donasi approf => Donasi Approve
+approve | aprove | apruf | aprup | approf | apruv => Approve
+permit | pemit | permid | permitt => Permit
+pic panel | p i c panel | pik panel | pic panel => PIC Panel
+tim panel | team panel | tim pannel => Tim Panel
+t l | te el | tl => TL
+adjustment | adjusment | ajusmen | ajustmen | ejasmen | adjusmen => Adjustment
+breakdown | break down | brekdon | brekdaun | brek daun => Breakdown
+layout | lay out | leyaut | le aut | leout | layaut => Layout
+kelurahan => Kelurahan
+r w d r m | rwdrm | er we de er em => RWDRM
+survey | survei | sur vey | serve => Survey
+s n d kasar | snd kasar | es en de kasar | sn d kasar => SND Kasar
+# --- tambahan dari tim (27 Nov) ---
+triple 8 atta | triple delapan atta | triple panata | triple 800 | triple delapan ratus => Tripola Panata
+palapa => Tripola
+mayoret | my republik | mai republik | my republic | mayrepublik => MyRepublic
+api di | apbd | hp di => APD
+abi abdi | abidi | abg | hbd => ABD
+hp database | kompas database | hp db => HPDB
+fatin | fating | fatih | fate | fta => FAT
+closer => Closure
+ototnya => AutoCAD
+dwg => DWG
+snj => SnD
+tni | ta => TA
+bang hari => Bang Ari
+dedi | dedek => Dede
+# --- dari Weekly Review 8 Des ---
+cewek atp | cewek htp | cwtp | cw atp | ce we atp => CW ATP
+follow pm | full of pm | full opm | ful pm | full pm => Full PM
+rs oktober => RFS Oktober
+rs november => RFS November
+r f s | rfs => RFS
+kak ulan => Kak Wulan
+kelambir => Kelambir
+read line | revlon | redline | red line | redlain => Redline
+oknum => opname
+fdtt | sdt | fdt | f d t => FDT
+subfider | sapider | sub fider | subfeeder => Subfeeder
+vic => PIC
+geretannya | senjatanya => Griya Tanjung Sejahtera
+wik tiga | week tiga | wik 3 => Minggu ke-3
+# --- area ---
+sumbagut | sumba gut | sumbangut => Sumbagut
+sumut => Sumut
+banda aceh => Banda Aceh
+aceh => Aceh
+medan => Medan
+batam => Batam
+`;
+  const escRx = s => s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+  let RULES=[], MATERI_RULES=[];
+  function mkRule(alts, right){
+    alts = alts.map(a=>a.trim()).filter(Boolean); if(!alts.length||!right) return null;
+    alts.sort((a,b)=>b.length-a.length);
+    const body = alts.map(a=>escRx(a).replace(/\s+/g,'\\s+')).join('|');
+    return { rx:new RegExp('(^|[^\\p{L}\\p{N}])('+body+')(?=$|[^\\p{L}\\p{N}])','giu'), to:right, maxLen:alts[0].length };
+  }
+  function parseKamus(txt){
+    const r=[];
+    (txt||'').split('\n').forEach(l=>{ l=l.trim(); if(!l||l[0]==='#'||!l.includes('=>')) return;
+      const i=l.lastIndexOf('=>'); const rule=mkRule(l.slice(0,i).split('|'), l.slice(i+2).trim()); if(rule) r.push(rule); });
+    return r;
+  }
+  const STOP = new Set('agenda review progres progress update status laporan catatan rapat meeting pembahasan materi lokasi target minggu hari bulan tahun termin opname pak bu bapak ibu mas mbak bang dan atau dengan untuk dari ke di yang ini itu tim area proyek project data dokumen evaluasi rencana hasil kendala lain lainnya penutup pembukaan sesi diskusi tanya jawab'.split(' '));
+  function materiTerms(txt){
+    const acr=new Set(), names=new Set(); txt=txt||'';
+    (txt.match(/\b[A-Z][A-Z0-9]{1,7}\b/g)||[]).forEach(w=>{ if(!/^\d+$/.test(w)) acr.add(w); });
+    (txt.match(/\b[A-Z][a-z]+(?:\s+[A-Z][a-z]+){1,3}\b/g)||[]).forEach(p=>{ const w=p.split(/\s+/).filter(x=>!STOP.has(x.toLowerCase())); if(w.length>=2) names.add(w.join(' ')); else if(w.length===1) names.add(w[0]); });  // frasa nama: Telkom Akses
+    (txt.match(/(?<=[a-z0-9,;:&\/]\s+)[A-Z][a-z]{2,}/g)||[]).forEach(p=>names.add(p));                         // nama di tengah kalimat
+    (txt.match(/\b(?:Pak|Bu|Bapak|Ibu|Mas|Mbak|Bang)\s+[A-Z][a-z]+/g)||[]).forEach(p=>names.add(p.split(/\s+/)[1]));
+    const multi=[...names].filter(n=>/\s/.test(n));
+    const keep=[...names].filter(n=>n.length>2 && !STOP.has(n.toLowerCase()) && (/\s/.test(n) || !multi.some(m=>m.split(/\s+/).slice(1).includes(n))));
+    return { acr:[...acr], names:keep };
+  }
+  function buildMateri(){
+    const t=materiTerms($('materi').value); MATERI_RULES=[];
+    t.acr.forEach(a=>{ const r=mkRule([a.toLowerCase(), a.toLowerCase().split('').join(' ')], a); if(r) MATERI_RULES.push(r); });
+    t.names.forEach(n=>{ const r=mkRule([n.toLowerCase()], n); if(r) MATERI_RULES.push(r); });
+    $('materiInfo').textContent = (t.acr.length+t.names.length) ? '✔ '+(t.acr.length+t.names.length)+' istilah dipakai: '+[...t.acr,...t.names].slice(0,40).join(', ') : 'Belum ada istilah dari materi.';
+  }
+  let IGNORE = new Set(JSON.parse(store.get('rt_kamus_ignore','[]')||'[]'));
+  let LOG = null;   // diisi saat ingin mencatat koreksi
+  function correct(t){
+    if(!t) return t;
+    if ($('kamusChk') && !$('kamusChk').checked) return t;
+    const apply = r => { t=t.replace(r.rx,(m,pre,w)=>{
+      if (w===r.to) return m;
+      if (IGNORE.has(w.toLowerCase()+'→'+r.to.toLowerCase())) return m;
+      if (LOG && w.toLowerCase()!==r.to.toLowerCase()) LOG.push({from:w,to:r.to});
+      return pre+r.to; }); };
+    MATERI_RULES.forEach(apply); RULES.forEach(apply);
+    t=t.replace(/(^|\s)([a-z])\s([a-z])\s([a-z])(?:\s([a-z]))?(?=\s|$|[.,?!])/g,(m,pre,a,b,c,d)=>pre+(a+b+c+(d||'')).toUpperCase());   // huruf dieja: "a b c" → ABC
+    return t;
+  }
+  // ===== Kamus dari Google Sheet (terpusat) =====
+  const KAMUS_SHEET_ID = '1MLYVpeMYUEVG-pvs9N8hZyFJpSNdordroDjah0voy-A';
+  const KAMUS_SHEET_URL = 'https://docs.google.com/spreadsheets/d/'+KAMUS_SHEET_ID+'/edit';
+  const KAMUS_CSV_URL = 'https://docs.google.com/spreadsheets/d/'+KAMUS_SHEET_ID+'/gviz/tq?tqx=out:csv';
+  function parseCSV(t){
+    const rows=[]; let row=[], f='', q=false;
+    for (let i=0;i<t.length;i++){ const c=t[i];
+      if (q){ if (c=='"'){ if (t[i+1]=='"'){ f+='"'; i++; } else q=false; } else f+=c; }
+      else if (c=='"') q=true; else if (c==','){ row.push(f); f=''; } else if (c=='\n'){ row.push(f); rows.push(row); row=[]; f=''; } else if (c!='\r') f+=c; }
+    if (f||row.length){ row.push(f); rows.push(row); }
+    return rows;
+  }
+  function sheetToKamus(csv){
+    return parseCSV(csv).filter(r=>r[0]&&r[1]&&!/^salah dengar/i.test(r[0].trim())).map(r=>r[0].trim()+' => '+r[1].trim()).join('\n');
+  }
+  let kamusSrc='bawaan';
+  async function loadSheetKamus(){
+    try{
+      const res = await fetch(KAMUS_CSV_URL+'&_='+Date.now(), {cache:'no-store'});
+      if (!res.ok) throw new Error('HTTP '+res.status);
+      const txt = await res.text();
+      if (/<html/i.test(txt)) throw new Error('Sheet belum dibagikan');
+      const k = sheetToKamus(txt);
+      if (k.split('\n').length < 5) throw new Error('isi sheet terlalu sedikit');
+      store.set('rt_kamus_sheet', k); store.set('rt_kamus_sheet_at', stamp());
+      kamusSrc='sheet'; $('kamus').value=k; rebuild();
+    }catch(e){
+      console.log('Kamus Sheet gagal dimuat:', e && e.message);
+      const c=store.get('rt_kamus_sheet',''); if (c){ kamusSrc='cache'; $('kamus').value=c; rebuild(); }
+    }
+  }
+  if (location.hash==='#admin-fauzan'){ store.set('rt_admin','1'); history.replaceState(null,'',location.pathname); }
+  if (location.hash==='#keluar-admin'){ store.set('rt_admin',''); history.replaceState(null,'',location.pathname); }
+  const isAdmin = store.get('rt_admin','')==='1';
+  const cachedSheet = store.get('rt_kamus_sheet','');
+  $('kamus').value = cachedSheet || DEFAULT_KAMUS; if (cachedSheet) kamusSrc='cache';
+  $('kamus').readOnly = true;
+  $('kamusSave').classList.add('hide'); $('kamusReset').classList.add('hide');
+  if (isAdmin){   // tab Kamus & Materi disembunyikan untuk semua (kamus diedit di Google Sheet)
+    $('kamusLock').innerHTML='✏️ Kamus dasar diedit di <a href="'+KAMUS_SHEET_URL+'" target="_blank" rel="noopener">Google Sheet Kamus</a> — perubahan langsung dipakai semua orang saat aplikasi dibuka ulang.';
+    $('kamusLock').classList.remove('hide'); }
+  $('kamusUser').value = store.get('rt_kamus_user','');
+  function rebuild(){
+    const base=parseKamus($('kamus').value), user=parseKamus($('kamusUser').value);
+    // pengguna menang atas kamus dasar; dalam tiap kelompok frasa terpanjang diproses dulu
+    const longest = r => r.maxLen||0;
+    user.sort((a,b)=>longest(b)-longest(a)); base.sort((a,b)=>longest(b)-longest(a));
+    RULES = user.concat(base);
+    const src = kamusSrc==='sheet' ? 'Google Sheet ✔' : kamusSrc==='cache' ? 'Google Sheet (tersimpan '+store.get('rt_kamus_sheet_at','')+')' : 'bawaan aplikasi';
+    $('kamusInfo').textContent = base.length+' aturan dasar dari '+src+' + '+user.length+' tambahan = '+RULES.length+' aktif.';
+    $('kUserInfo').textContent = parseKamus($('kamusUser').value).length+' aturan tambahan aktif.'; }
+  rebuild();
+  $('kamusSave').onclick = ()=>{ store.set('rt_kamus',$('kamus').value); rebuild(); toast('Kamus disimpan'); kTest(); };
+  $('kUserSave').onclick = ()=>{ store.set('rt_kamus_user',$('kamusUser').value); rebuild(); toast('Kamus tambahan disimpan'); kTest(); };
+  $('kUserCopy').onclick = ()=>copy($('kamusUser').value);
+  function normLine(l){ l=l.replace(/^[\s\-*•`>]+|[\s`]+$/g,'').replace(/\s*(→|->|=>)\s*/,' => '); return l; }
+  $('kAdd').onclick = ()=>{
+    const lines=$('kNew').value.split('\n').map(normLine).filter(l=>l.includes('=>') && !l.startsWith('#'));
+    if(!lines.length) return toast('Tidak ada baris berformat "salah => benar"');
+    const map=new Map();   // benar(lower) -> {to, alts:Set}
+    const add=(l)=>{ const i=l.lastIndexOf('=>'); const to=l.slice(i+2).trim(); const alts=l.slice(0,i).split('|').map(a=>a.trim().toLowerCase()).filter(Boolean); if(!to||!alts.length) return;
+      const k=to.toLowerCase(); if(!map.has(k)) map.set(k,{to,alts:new Set()}); alts.forEach(a=>map.get(k).alts.add(a)); };
+    $('kamusUser').value.split('\n').map(normLine).filter(l=>l.includes('=>')&&!l.startsWith('#')).forEach(add);
+    const before=map.size; lines.forEach(add);
+    $('kamusUser').value=[...map.values()].map(v=>[...v.alts].join(' | ')+' => '+v.to).join('\n');
+    store.set('rt_kamus_user',$('kamusUser').value); rebuild(); kTest(); $('kNew').value='';
+    toast('Kamus diperbarui ('+(map.size-before)+' istilah baru, '+lines.length+' baris diproses)');
+  };
+  $('kamusReset').onclick = ()=>{ $('kamus').value=DEFAULT_KAMUS; $('kamusSave').onclick(); };
+  $('materi').value = store.get('rt_materi','');
+  let mT=null; $('materi').addEventListener('input',()=>{ clearTimeout(mT); mT=setTimeout(()=>{ store.set('rt_materi',$('materi').value); buildMateri(); kTest(); },400); });
+  $('materiClr').onclick=()=>{ $('materi').value=''; store.set('rt_materi',''); buildMateri(); };
+  buildMateri();
+  function kTest(){ const v=$('kTest').value; $('kOut').textContent = v ? '→ '+correct(v) : ''; }
+  $('kTest').addEventListener('input',kTest);
+  function clockAt(sec){ const d=new Date(t0 + sec*1000); return d.toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).replace(/\./g,':'); }
+  function appendLine(text, atSec, spkId){
+    LOG=[]; text = correct(clean(text)); const changes=LOG; LOG=null; if(!text) return;
+    if (HALU.test(text)) return;
+    if (text === lastFinal) return;
+    lastFinal = text;
+    writeHeader();
+    text = text.charAt(0).toUpperCase()+text.slice(1);
+    const q = isQ(text);
+    if (!/[.?!]$/.test(text)) text += q ? '?' : '.';
+    if (q) text = '❓ ' + text.replace(/\.$/,'?');
+    const sec = atSec!=null ? atSec : (Date.now()-t0)/1000;
+    let lbl = speaker ? speaker+': ' : '';
+    if (!lbl && spkId){ if (spkId in spkDone){ lbl = spkDone[spkId] ? spkName(spkDone[spkId])+': ' : ''; delete spkDone[spkId]; }
+      else if (spkPending.has(spkId)) lbl='⟦'+spkId+'⟧: '; }
+    const line = ($('useTs').checked ? '['+clockAt(sec)+'] ' : '') + lbl + text;
+    out.value += (out.value && !out.value.endsWith('\n') ? '\n' : '') + line + '\n';
+    out.scrollTop = out.scrollHeight;
+    store.set('rt_draft', out.value);
+    if (changes.length) logFixes(line, changes);
+  }
+  // ===== daftar koreksi + batalkan =====
+  let FIXES=[];
+  function logFixes(line, changes){ changes.forEach(c=>FIXES.push({line, from:c.from, to:c.to})); FIXES=FIXES.slice(-12); renderFixes(); }
+  function renderFixes(){
+    const box=$('fixList'); box.innerHTML='';
+    $('fixLog').classList.toggle('hide', !FIXES.length);
+    FIXES.slice().reverse().forEach(f=>{
+      const el=document.createElement('span'); el.className='fx';
+      const t=document.createElement('span'); t.innerHTML='<s></s> → <b></b>'; t.querySelector('s').textContent=f.from; t.querySelector('b').textContent=f.to;
+      const u=document.createElement('button'); u.textContent='↩'; u.title='Batalkan koreksi ini';
+      u.onclick=()=>{ undoFix(f); };
+      const ig=document.createElement('button'); ig.textContent='🚫'; ig.title='Batalkan & jangan koreksi kata ini lagi';
+      ig.onclick=()=>{ IGNORE.add(f.from.toLowerCase()+'→'+f.to.toLowerCase()); store.set('rt_kamus_ignore',JSON.stringify([...IGNORE])); undoFix(f); toast('“'+f.from+'” tidak akan dikoreksi lagi di perangkat ini'); };
+      el.append(t,u,ig); box.append(el);
+    });
+  }
+  function undoFix(f){
+    const i=out.value.lastIndexOf(f.line);
+    if (i>=0){ const fixed=f.line.replace(f.to, f.from); out.value=out.value.slice(0,i)+fixed+out.value.slice(i+f.line.length);
+      FIXES.forEach(x=>{ if(x!==f && x.line===f.line) x.line=fixed; }); store.set('rt_draft', out.value); }
+    else toast('Kalimatnya sudah diubah manual');
+    FIXES=FIXES.filter(x=>x!==f); renderFixes();
+  }
+  // ===== pengenal pembicara otomatis (WavLM speaker embedding) =====
+  const SPK_MODEL='Xenova/wavlm-base-plus-sv';
+  const spkSrc = `
+    import { AutoProcessor, WavLMForXVector, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.1';
+    env.allowLocalModels=false;
+    try{ env.backends.onnx.wasm.numThreads = Math.max(1, Math.min(8, (navigator.hardwareConcurrency||4)-1)); }catch(e){}
+    let proc=null, model=null, chain=Promise.resolve();
+    async function load(){ if(model) return;
+      proc = await AutoProcessor.from_pretrained('${SPK_MODEL}');
+      model = await WavLMForXVector.from_pretrained('${SPK_MODEL}', {dtype:'q8', progress_callback:p=>self.postMessage({type:'load',p})});
+      self.postMessage({type:'ready'}); }
+    async function handle(d){
+      try{ await load(); if(d.kind==='load') return;
+        const inp = await proc(d.audio); const o = await model(inp);
+        self.postMessage({type:'emb', id:d.id, emb:Array.from(o.embeddings.data)});
+      }catch(e){ self.postMessage({type:'err', id:d.id, msg:String(e&&e.message||e)}); }
+    }
+    self.onmessage = e => { chain = chain.then(()=>handle(e.data)); };`;
+  let spkW=null, spkReady=false, spkFiles={};
+  const SPK_TH=0.80, SPK_MAX=10;
+  let CENT=[], LETTERS='ABCDEFGHIJ', spkMapNames={}, spkPending=new Set();
+  function spkStatus(t){ $('spkAutoNote').textContent=t; }
+  function spkWorker(){
+    if (spkW) return spkW;
+    spkW=new Worker(URL.createObjectURL(new Blob([spkSrc],{type:'text/javascript'})),{type:'module'});
+    spkW.onmessage=e=>{ const m=e.data;
+      if (m.type==='load' && m.p && m.p.status==='progress' && m.p.file){ spkFiles[m.p.file]=m.p.progress||0;
+        const v=Object.values(spkFiles); spkStatus((store.get('rt_spk_ok','')?'Memuat pengenal suara… ':'Mengunduh pengenal suara (102 MB, sekali saja)… ')+Math.round(v.reduce((a,b)=>a+b,0)/v.length)+'%'); }
+      else if (m.type==='ready'){ spkReady=true; store.set('rt_spk_ok','1'); spkStatus('Siap ✔ — setiap kalimat diberi label Pembicara A/B/C sesuai suaranya.'); }
+      else if (m.type==='emb') spkAssign(m.id, m.emb);
+      else if (m.type==='err') spkResolve(m.id, null);
+    };
+    spkW.onerror=()=>{ spkStatus('⚠️ Pengenal suara gagal dimuat (cek internet).'); spkW=null; };
+    return spkW;
+  }
+  const spkOK = !isAndroid;
+  function spkInit(){
+    $('spkAuto').checked = spkOK && store.get('rt_spk_auto','')==='1';
+    if (!spkOK){ $('spkAuto').disabled=true; spkStatus('Hanya di Chrome laptop. Di tablet/HP pakai tombol nama peserta.'); return; }
+    if ($('spkAuto').checked){ spkStatus(store.get('rt_spk_ok','')?'Memuat pengenal suara…':'Akan mengunduh model pengenal suara 102 MB (sekali saja).'); spkWorker().postMessage({kind:'load'}); }
+    else spkStatus('Label otomatis per suara. Bekerja paling baik dengan suara jelas & tidak bicara berbarengan.');
+  }
+  $('spkAuto').onchange=()=>{ store.set('rt_spk_auto',$('spkAuto').checked?'1':''); spkInit(); };
+  function cosSim(a,b){ let d=0,x=0,y=0; for(let i=0;i<a.length;i++){ d+=a[i]*b[i]; x+=a[i]*a[i]; y+=b[i]*b[i]; } return d/Math.sqrt(x*y+1e-9); }
+  function spkAssign(id, emb){
+    let best=-1, bi=-1;
+    CENT.forEach((c,i)=>{ const s=cosSim(emb,c.v); if(s>best){ best=s; bi=i; } });
+    let L;
+    if (bi>=0 && (best>=SPK_TH || CENT.length>=SPK_MAX)){ const c=CENT[bi]; for(let i=0;i<emb.length;i++) c.v[i]=(c.v[i]*c.n+emb[i])/(c.n+1); c.n++; L=c.L; }
+    else { L=LETTERS[CENT.length]; CENT.push({L, v:Float32Array.from(emb), n:1}); renderSpkMap(); }
+    spkResolve(id, L);
+  }
+  const spkName = L => (spkMapNames[L] && spkMapNames[L].trim()) || ('Pembicara '+L);
+  let spkDone={};
+  function spkResolve(id, L){
+    if (!spkPending.has(id)) return; spkPending.delete(id);
+    const tok='⟦'+id+'⟧: ';
+    if (!out.value.includes(tok)){ spkDone[id]=L||''; return; }   // kalimat belum ditulis (Whisper lebih lambat)
+    { out.value = out.value.split(tok).join(L ? spkName(L)+': ' : ''); store.set('rt_draft', out.value);
+      FIXES.forEach(f=>{ f.line=f.line.split(tok).join(L ? spkName(L)+': ' : ''); }); }
+  }
+  function renderSpkMap(){
+    const box=$('spkMapRows'); box.innerHTML='';
+    $('spkMap').classList.toggle('hide', !CENT.length);
+    $('pesertaList').innerHTML = $('peserta').value.split(',').map(x=>x.trim()).filter(Boolean).map(n=>'<option value="'+n.replace(/"/g,'&quot;')+'">').join('');
+    CENT.forEach(c=>{ const d=document.createElement('label'); d.className='mapi';
+      d.innerHTML='<b>Pembicara '+c.L+'</b> = <input type="text" list="pesertaList" placeholder="nama…">';
+      const inp=d.querySelector('input'); inp.value=spkMapNames[c.L]||''; inp.dataset.l=c.L; box.append(d); });
+  }
+  $('spkApply').onclick=()=>{
+    let n=0;
+    $('spkMapRows').querySelectorAll('input').forEach(inp=>{
+      const L=inp.dataset.l, nm=inp.value.trim(), oldName=spkName(L);
+      spkMapNames[L]=nm; const newName=spkName(L);
+      if (oldName!==newName){ const re=new RegExp('(^|\\] )'+oldName.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+': ','gm');
+        out.value=out.value.replace(re,(m,p)=>{ n++; return p+newName+': '; }); }
+    });
+    store.set('rt_draft', out.value); toast(n?('Nama diterapkan ke '+n+' kalimat'):'Nama disimpan — kalimat berikutnya memakai nama ini');
+  };
+  // ring buffer audio untuk mode Google
+  let tapCtx=null, tapProc=null, tapStream=null, RING=new Float32Array(16000*40), ringTot=0, lastCut=0, gid=0;
+  async function startTap(track){
+    if (!(spkOK && $('spkAuto').checked)) return;
+    try{
+      tapStream = track ? new MediaStream([track]) : await navigator.mediaDevices.getUserMedia({audio:{noiseSuppression:true,echoCancellation:true,autoGainControl:true,channelCount:1}});
+      const AC=window.AudioContext||window.webkitAudioContext; try{ tapCtx=new AC({sampleRate:16000}); }catch(e){ tapCtx=new AC(); }
+      const src=tapCtx.createMediaStreamSource(tapStream); tapProc=tapCtx.createScriptProcessor(4096,1,1); const rate=tapCtx.sampleRate;
+      tapProc.onaudioprocess=ev=>{ if(!recording||paused) return; const d=downsample(ev.inputBuffer.getChannelData(0), rate);
+        for(let i=0;i<d.length;i++){ RING[(ringTot+i)%RING.length]=d[i]; } ringTot+=d.length; };
+      src.connect(tapProc); tapProc.connect(tapCtx.destination); lastCut=ringTot;
+      spkWorker().postMessage({kind:'load'});
+    }catch(e){ spkStatus('⚠️ Pengenal suara tidak bisa membaca mic: '+(e&&e.message||e)); }
+  }
+  function stopTap(own){ try{ tapProc&&tapProc.disconnect(); tapCtx&&tapCtx.close(); }catch(e){} if(own) try{ tapStream&&tapStream.getTracks().forEach(t=>t.stop()); }catch(e){} tapCtx=tapProc=null; tapStream=null; }
+  function voiced(a){   // ambil bagian bersuara saja (20 ms per frame), maks 8 dtk
+    const F=320, fr=[]; for(let i=0;i+F<=a.length;i+=F){ let e=0; for(let j=i;j<i+F;j++) e+=a[j]*a[j]; fr.push(Math.sqrt(e/F)); }
+    if (!fr.length) return null;
+    const sorted=[...fr].sort((x,y)=>x-y), th=Math.max(0.006, sorted[Math.floor(sorted.length*0.5)]*1.2);
+    const keep=[]; fr.forEach((r,k)=>{ if(r>=th) keep.push(k); });
+    if (keep.length*F < 16000*1.0) return null;
+    const take=keep.slice(-Math.floor(16000*3/F));   // 3 dtk suara terakhir cukup untuk mengenali suara const o=new Float32Array(take.length*F);
+    take.forEach((k,n)=>o.set(a.subarray(k*F,k*F+F), n*F)); return o;
+  }
+  function spkFromAudio(id, a){
+    if (!(spkOK && $('spkAuto').checked) || speaker) return false;
+    const v=voiced(a); if(!v) return false;
+    spkPending.add(id); spkWorker().postMessage({id, audio:v}, [v.buffer]); return true;
+  }
+  function spkFromRing(){
+    if (!tapCtx) return null;
+    const end=ringTot, start=Math.max(lastCut, end-16000*15, end-RING.length+1); lastCut=end;
+    if (end-start < 16000*0.8) return null;
+    const a=new Float32Array(end-start); for(let i=0;i<a.length;i++) a[i]=RING[(start+i)%RING.length];
+    const id='g'+(++gid); return spkFromAudio(id,a) ? id : null;
+  }
+  // ===== nama peserta (opsional) =====
+  let speaker='';
+  function renderSpk(){
+    const names=$('peserta').value.split(',').map(x=>x.trim()).filter(Boolean);
+    const box=$('spkBtns'); box.innerHTML='';
+    if (!names.includes(speaker)) speaker='';
+    names.forEach(n=>{ const b=document.createElement('button'); b.className='spk'+(n===speaker?' on':''); b.textContent='🗣 '+n;
+      b.onclick=()=>{ speaker = speaker===n ? '' : n; renderSpk(); if(recording) toast(speaker?('Pembicara: '+speaker):'Label pembicara dilepas'); };
+      box.append(b); });
+    $('spkNote').classList.toggle('hide', !names.length);
+  }
+  $('peserta').value = store.get('rt_peserta','');
+  $('peserta').addEventListener('input',()=>{ store.set('rt_peserta',$('peserta').value); renderSpk(); });
+  renderSpk();
+  $('kamusChk').checked = store.get('rt_kamus_on','1')==='1';
+  $('kamusChk').onchange=()=>store.set('rt_kamus_on',$('kamusChk').checked?'1':'0');
+  async function keepAwake(){ try{ if(navigator.wakeLock) window._wl = await navigator.wakeLock.request('screen'); }catch(e){} }
+  document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible' && recording) keepAwake(); });
+
+  function startAudioSave(s){
+    if (!$('saveAudio').checked) return;
+    try{
+      chunks=[]; mediaRec=new MediaRecorder(s);
+      mediaRec.ondataavailable=e=>e.data.size&&chunks.push(e.data);
+      mediaRec.onstop=()=>{ audioBlob=new Blob(chunks,{type:mediaRec.mimeType||'audio/webm'}); $('player').src=URL.createObjectURL(audioBlob); $('audioBox').classList.remove('hide'); };
+      mediaRec.start(1000);
+    }catch(e){ toast('Audio tidak bisa disimpan, transkrip tetap jalan'); }
+  }
+
+  // ---------- WHISPER WORKER (shared live + file) ----------
+  const workerSrc = `
+    import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.1';
+    env.allowLocalModels = false;
+    try{ env.backends.onnx.wasm.numThreads = Math.max(1, Math.min(8, (navigator.hardwareConcurrency||4)-1)); }catch(e){}
+    let asr=null, cur=null, device='wasm', chain=Promise.resolve();
+    async function load(model){
+      if (asr && cur===model) return;
+      asr=null; cur=null;
+      // GPU laptop (iGPU) sering kehabisan buffer untuk model Small → pakai CPU multi-core untuk Small
+      device='wasm'; try{ if(!/small/.test(model) && navigator.gpu && await navigator.gpu.requestAdapter()) device='webgpu'; }catch(_){}
+      const opts = { device, progress_callback: p => self.postMessage({type:'load', p}) };
+      opts.dtype = device==='webgpu' ? {encoder_model:'fp32', decoder_model_merged:'q4'} : 'q8';
+      try { asr = await pipeline('automatic-speech-recognition', model, opts); }
+      catch(e){ if(device!=='webgpu') throw e; device='wasm'; opts.device='wasm'; opts.dtype='q8'; asr = await pipeline('automatic-speech-recognition', model, opts); }
+      cur = model;
+      self.postMessage({type:'ready', device});
+    }
+    const run = a => asr(a, { language:'indonesian', task:'transcribe', max_new_tokens: Math.min(220, Math.ceil(a.length/16000*7)+10), no_repeat_ngram_size:4, repetition_penalty:1.15 }).then(r => (r.text||'').trim());
+    async function handle(d){
+      try{
+        await load(d.model);
+        if (d.kind==='load') return;
+        if (d.kind==='live'){
+          const text = await run(d.audio);
+          self.postMessage({type:'live', start:d.offset, text, id:d.id});
+          return;
+        }
+        if (d.kind==='part'){ const text=await run(d.audio); self.postMessage({type:'part', start:d.start, text, id:d.id}); return; }
+        const audio=d.audio, total=audio.length/16000, CH=30;
+        for(let s=0; s<audio.length; s+=CH*16000){
+          const part = audio.subarray(s, Math.min(audio.length, s+CH*16000));
+          const text = await run(part);
+          self.postMessage({type:'chunk', start:s/16000, text, pct: Math.min(100,(s/16000+CH)/total*100)});
+        }
+        self.postMessage({type:'done'});
+      }catch(err){ self.postMessage({type:'error', kind:d.kind, id:d.id, msg:String(err && err.message || err)}); }
+    }
+    self.onmessage = e => { chain = chain.then(() => handle(e.data)); };`;
+  let worker=null, wReady={};
+  const handlers = { live:null, file:null };
+  function getWorker(){
+    if (worker) return worker;
+    worker = new Worker(URL.createObjectURL(new Blob([workerSrc],{type:'text/javascript'})), {type:'module'});
+    const files={};
+    worker.onmessage = e => {
+      const m=e.data;
+      if (m.type==='load' && m.p){
+        if (m.p.status==='progress' && m.p.file){ files[m.p.file]=m.p.progress||0;
+          const v=Object.values(files), avg=v.reduce((a,b)=>a+b,0)/v.length;
+          const txt=(store.get('rt_model_ok_'+mode_model,'')?'Memuat model dari tablet… ':'Mengunduh model (sekali saja)… ')+Math.round(avg)+'%';
+          $('wstat').textContent=txt; $('wbar').style.width=avg+'%';
+          if (recording && mode==='whisper') liveInfo(txt); else if (!recording && !stopping) $('state').textContent=txt;
+        }
+        return;
+      }
+      if (m.type==='ready'){ wReady.device=m.device; store.set('rt_model_ok_'+mode_model,'1'); }
+      if (m.type==='live' || (m.type==='error' && m.kind==='live')) handlers.live && handlers.live(m);
+      else if (m.type!=='ready') handlers.file && handlers.file(m);
+      if (m.type==='ready'){ handlers.live && handlers.live(m); handlers.file && handlers.file(m); }
+    };
+    worker.onerror = () => {
+      toast('Gagal memuat mesin Whisper — cek internet (perlu sekali untuk unduh model)');
+      try{ worker.terminate(); }catch(e){} worker=null; modelReady=false;
+      if (pending){ pending=0; live.textContent='⚠️ Transkrip gagal: mesin Whisper tidak termuat. Rekaman audio tetap tersimpan jika dicentang.'; }
+      if (stopping) finishSession();
+      if (busy){ busy=false; $('runW').disabled=false; $('wstat').textContent='Gagal memuat mesin Whisper (cek internet).'; }
+    };
+    return worker;
+  }
+
+  // ---------- LIVE: WHISPER (mic stabil) ----------
+  let quiet=0, chunkWall=0, actx=null, srcNode=null, proc=null, buf=[], bufLen=0, chunkStart=0, totalSamples=0, pending=0, chunkId=0, modelReady=false, stopping=false;
+  function liveInfo(extra){
+    if (!recording && !stopping) { live.textContent=''; return; }
+    const inBuf = bufLen/SR_;
+    live.textContent = (extra ? extra+' · ' : '') + '🎧 mendengarkan ('+Math.floor(inBuf)+' dtk)' + (pending ? ' · ✍️ menulis '+pending+' potongan…' : '');
+  }
+  function downsample(d, rate){
+    if (rate===SR_) return new Float32Array(d);
+    const ratio=rate/SR_, n=Math.floor(d.length/ratio), o=new Float32Array(n);
+    for(let i=0;i<n;i++){ const a=Math.floor(i*ratio), b=Math.min(d.length,Math.floor((i+1)*ratio)); let s=0; for(let j=a;j<b;j++) s+=d[j]; o[i]=s/Math.max(1,b-a); }
+    return o;
+  }
+  function flush(final){
+    if (!bufLen) return;
+    const a=new Float32Array(bufLen); let p=0; for(const b of buf){ a.set(b,p); p+=b.length; }
+    const start=(chunkWall-t0)/1000; buf=[]; chunkStart+=bufLen/SR_; bufLen=0;
+    if (a.length < SR_*1) return;                // < 1 detik, abaikan
+    let e=0; for(let i=0;i<a.length;i+=4) e+=a[i]*a[i]; const rms=Math.sqrt(e/(a.length/4));
+    if (rms < 0.006) return;                     // hening, jangan dikirim (cegah halusinasi)
+    pending++; liveInfo();
+    const cid=++chunkId; spkFromAudio('w'+cid, a.slice());
+    getWorker().postMessage({kind:'live', model:mode_model, audio:a, offset:start, id:cid}, [a.buffer]);
+  }
+  let mode_model='onnx-community/whisper-base';
+  handlers.live = m => {
+    if (m.type==='ready'){ modelReady=true; if (recording) liveInfo('model siap'); else if(!stopping){ $('state').textContent='Siap ✔ model '+(m.device==='webgpu'?'GPU':'CPU'); } return; }
+    if (m.type==='error'){ pending=Math.max(0,pending-1); toast('Gagal transkrip satu potongan'); console.log(m.msg); }
+    if (m.type==='live'){ pending=Math.max(0,pending-1); appendLine(m.text, m.start, 'w'+m.id); if(!out.value.includes('⟦w'+m.id+'⟧')) spkPending.delete('w'+m.id); }
+    liveInfo();
+    if (stopping && pending===0) finishSession();
+  };
+  async function startWhisper(){
+    mode_model=$('engine').value;
+    curTrack = await getSourceTrack();
+    stream = curTrack ? new MediaStream([curTrack]) : await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1}});
+    const AC = window.AudioContext||window.webkitAudioContext;
+    try{ actx=new AC({sampleRate:SR_}); }catch(e){ actx=new AC(); }
+    if (actx.state==='suspended') await actx.resume();
+    srcNode=actx.createMediaStreamSource(stream);
+    proc=actx.createScriptProcessor(4096,1,1);
+    const rate=actx.sampleRate;
+    buf=[]; bufLen=0; chunkStart=0; totalSamples=0; pending=0;
+    proc.onaudioprocess = ev => {
+      if (!recording || paused) return;
+      const d = downsample(ev.inputBuffer.getChannelData(0), rate);
+      if (!bufLen) chunkWall = Date.now() - (d.length/SR_)*1000;
+      buf.push(d); bufLen+=d.length; totalSamples+=d.length;
+      let e=0; for(let i=0;i<d.length;i++) e+=d[i]*d[i]; const rms=Math.sqrt(e/d.length);
+      const secs=bufLen/SR_;
+      quiet = rms<0.012 ? quiet+d.length/SR_ : 0;
+      if ((secs>=5 && quiet>=0.5) || secs>=15){ quiet=0; flush(false); }
+      liveInfo(modelReady?'':'menyiapkan model…');
+    };
+    srcNode.connect(proc); proc.connect(actx.destination);
+    startAudioSave(stream);
+    getWorker().postMessage({kind:'load', model:mode_model});
+    liveInfo(modelReady?'':'menyiapkan model…');
+  }
+  function stopWhisper(){
+    flush(true);
+    try{ proc && (proc.onaudioprocess=null, proc.disconnect()); srcNode && srcNode.disconnect(); actx && actx.close(); }catch(e){}
+    proc=srcNode=actx=null;
+  }
+
+  // ---------- LIVE: GOOGLE ----------
+  let rec=null, doneIdx=0, prevFinal='', lastHeard=0, lastFinalAt=0;
+  function makeRec(){
+    const r = new SR();
+    r.lang='id-ID'; r.interimResults=true; r.maxAlternatives=1; r.continuous=true;
+    r.onstart = () => { doneIdx=0; prevFinal=''; lastFinalAt=lastFinalAt||Date.now(); };
+    r.onresult = e => {
+      let interim='';
+      for (let i=e.resultIndex;i<e.results.length;i++){
+        const res=e.results[i];
+        if (res.isFinal){
+          if (i < doneIdx) continue;
+          doneIdx = i+1;
+          let t=res[0].transcript.trim();
+          if (prevFinal && t.toLowerCase().startsWith(prevFinal.toLowerCase())) t=t.slice(prevFinal.length).trim(); // bug Android: hasil kumulatif
+          prevFinal=res[0].transcript.trim();
+          if (lastFinalAt && Date.now()-lastFinalAt > 4000 && out.value && !out.value.endsWith('\n\n')) out.value += '\n';   // jeda panjang → paragraf baru (kemungkinan ganti pembicara)
+          lastFinalAt = Date.now();
+          const sid=spkFromRing(); appendLine(t, null, sid); if (sid && !out.value.includes('⟦'+sid+'⟧')) spkPending.delete(sid);
+        } else interim += res[0].transcript;
+      }
+      const ib=$('interim');
+      if (interim){ ib.textContent=correct(interim); ib.classList.remove('hide'); lastHeard=Date.now(); }
+      else if (Date.now()-lastHeard>1500) ib.classList.add('hide');
+      live.textContent = interim ? 'mendengarkan…' : '';
+    };
+    r.onspeechstart = () => { lastHeard=Date.now(); };
+    r.onerror = e => {
+      if (e.error==='not-allowed' || e.error==='service-not-allowed'){ toast('Izin mikrofon ditolak'); stop(); }
+      else if (e.error==='network') toast('Mode Google butuh internet');
+    };
+    r.onend = () => {
+      if (!(recording && mode==='google') || paused) return;
+      if (curTrack){ setTimeout(()=>{ if(recording && mode==='google' && !paused && curTrack && curTrack.readyState==='live'){ rec=makeRec(); try{ startRec(rec); }catch(_){} } }, 50); return; }
+      try{ r.start(); }                                   // sambung ulang secepatnya
+      catch(_){ setTimeout(()=>{ if(recording && mode==='google'){ try{ r.start(); }catch(__){ rec=makeRec(); try{rec.start();}catch(___){} } } }, 120); }
+    };
+    return r;
+  }
+
+  // ---------- START / STOP ----------
+  async function start(){
+    if (insecure){ warn(insecureMsg); toast('Buka lewat link https'); return; }
+    mode = $('engine').value==='google' ? 'google' : 'whisper';
+    if (mode==='google' && !SR){ toast('Mode Google hanya di Chrome'); return; }
+    recording=true; stopping=false; t0=Date.now(); lastFinal=''; headerDone=false; audioBlob=null; setUI(true);
+    CENT=[]; spkMapNames={}; spkPending=new Set(); spkDone={}; renderSpkMap();
+    paused=false; pausedMs=0;
+    tick=setInterval(()=>$('timer').textContent=fmt(elapsed()),500);
+    keepAwake();
+    try{
+      if (mode==='whisper'){ await startWhisper(); writeHeader(); }
+      else {
+        curTrack = await getSourceTrack();
+        if (curTrack){ stream=new MediaStream([curTrack]); startAudioSave(stream); }
+        else if ($('saveAudio').checked && !isAndroid){ try{ stream=await navigator.mediaDevices.getUserMedia({audio:true}); startAudioSave(stream); }catch(e){} }
+        rec=makeRec(); startRec(rec); writeHeader();
+        await startTap(curTrack);
+      }
+      $('warn').style.display='none';
+    }catch(e){
+      recording=false; setUI(false); clearInterval(tick); releaseSource();
+      const laptop = $('source').value!=='mic';
+      if (e && e.message==='NOAUDIO') warn('⚠️ Suara laptop tidak ikut dibagikan. Ulangi Mulai → pilih <b>Seluruh layar</b> → centang <b>“Bagikan juga audio sistem”</b>.');
+      else if (e && e.name==='NotAllowedError' && laptop) warn('⚠️ Berbagi layar/suara dibatalkan. Tekan Mulai lagi lalu pilih Seluruh layar + centang audio sistem.');
+      else warn('⚠️ Tidak bisa mulai: '+(e && e.name==='NotAllowedError' ? 'izin mikrofon ditolak. Buka ⋮ → Setelan situs → Mikrofon → Izinkan.' : (e && e.message || e)));
+    }
+  }
+  function stop(){
+    if (!recording) return;
+    if (paused){ pausedMs+=Date.now()-pauseAt; paused=false; }
+    recording=false; clearInterval(tick); setUI(false);
+    try{ window._wl && window._wl.release(); }catch(e){}
+    try{ mediaRec && mediaRec.state!=='inactive' && mediaRec.stop(); }catch(e){}
+    if (mode==='google'){ try{ rec && rec.stop(); }catch(e){} live.textContent=''; $('interim').classList.add('hide'); }
+    else stopWhisper();
+    try{ stream && stream.getTracks().forEach(t=>t.stop()); }catch(e){}
+    stopTap(true);
+    releaseSource();
+    if (mode==='whisper' && pending>0){
+      stopping=true; $('recBtn').disabled=true; $('state').textContent='Menyelesaikan transkrip…'; liveInfo();
+      return;
+    }
+    finishSession();
+  }
+  function finishSession(){
+    stopping=false; $('recBtn').disabled=false; $('state').textContent='Siap'; live.textContent='';
+    if (headerDone){
+      const sess = out.value.slice(sessStart);
+      if (sess.split('\n').filter(l=>l.trim()).length > 1){ saveHist($('judul').value||'Meeting', sess, true); toast('Selesai · otomatis disimpan ke Riwayat'); return; }
+    }
+    toast('Rekaman selesai');
+  }
+  function mark(txt){
+    writeHeader();
+    out.value += (out.value && !out.value.endsWith('\n') ? '\n' : '') + '['+clockAt((Date.now()-t0)/1000)+'] '+txt+'\n';
+    out.scrollTop=out.scrollHeight; store.set('rt_draft', out.value);
+  }
+  function pause(){
+    if (!recording || paused) return;
+    paused=true; pauseAt=Date.now();
+    if (mode==='google'){ try{ rec && rec.stop(); }catch(e){} $('interim').classList.add('hide'); live.textContent=''; }
+    else { flush(false); }
+    try{ mediaRec && mediaRec.state==='recording' && mediaRec.pause(); }catch(e){}
+    $('pauseBtn').textContent='▶ Lanjutkan'; $('pauseBtn').classList.add('resume');
+    $('dot').classList.remove('live'); $('dot').classList.add('pause'); $('state').textContent='Dijeda';
+    mark('⏸ — rekaman dijeda —'); toast('Dijeda');
+  }
+  function resume(){
+    if (!recording || !paused) return;
+    pausedMs += Date.now()-pauseAt; paused=false;
+    if (mode==='google'){ rec=makeRec(); try{ startRec(rec); }catch(e){} }
+    try{ mediaRec && mediaRec.state==='paused' && mediaRec.resume(); }catch(e){}
+    $('pauseBtn').textContent='⏸ Pause'; $('pauseBtn').classList.remove('resume');
+    $('dot').classList.add('live'); $('dot').classList.remove('pause'); $('state').textContent='Merekam…';
+    mark('▶ — rekaman dilanjutkan —'); toast('Dilanjutkan'); keepAwake();
+  }
+  $('pauseBtn').onclick = () => paused ? resume() : pause();
+  $('recBtn').onclick = () => recording ? stop() : start();
+  loadSheetKamus(); spkInit();
+  engNote(); srcNote(); nsNote(); $('engine').addEventListener('change', nsNote);
+  function preload(){
+    const v=$('engine').value; if (v==='google' || insecure) return;
+    mode_model=v; $('state').textContent='Menyiapkan model…';
+    getWorker().postMessage({kind:'load', model:v});
+  }
+  const _eng=$('engine').onchange; $('engine').onchange=()=>{ _eng(); modelReady=false; preload(); };
+  setTimeout(preload, 300);
+  try{ navigator.storage && navigator.storage.persist && navigator.storage.persist(); }catch(e){}
+
+  // ---------- helpers ----------
+  function download(name, blob){
+    const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name;
+    document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href); a.remove();},1500);
+  }
+  async function copy(text){
+    try{ await navigator.clipboard.writeText(text); toast('Tersalin'); }
+    catch(e){ const ta=document.createElement('textarea'); ta.value=text; document.body.appendChild(ta); ta.select(); try{document.execCommand('copy'); toast('Tersalin');}catch(_){toast('Gagal menyalin');} ta.remove(); }
+  }
+  const HIST_MAX = 3.5e6;   // ±3,5 juta karakter (batas aman browser ±5 MB)
+  const loadHist = () => { try{ return JSON.parse(localStorage.getItem('rt_hist')||'[]'); }catch(e){ return []; } };
+  function writeHist(h){
+    let dropped=0;
+    while (h.length>1 && JSON.stringify(h).length > HIST_MAX){ h.pop(); dropped++; }
+    try{ localStorage.setItem('rt_hist',JSON.stringify(h)); }
+    catch(e){ while(h.length>1){ h.pop(); dropped++; try{ localStorage.setItem('rt_hist',JSON.stringify(h)); break; }catch(_){ } } }
+    if (dropped) toast(dropped+' riwayat terlama dihapus (penyimpanan penuh) — rutin Ekspor ya');
+    return dropped;
+  }
+  function saveHist(title, text, silent){
+    if(!text.trim()) return toast('Transkrip kosong');
+    const h=loadHist(); h.unshift({id:Date.now(),title:title||'Meeting',date:stamp(),text});
+    const d=writeHist(h); if(!silent && !d) toast('Disimpan ke Riwayat');
+  }
+  function histUsage(){
+    const n=JSON.stringify(loadHist()).length, pct=Math.round(n/HIST_MAX*100);
+    $('histUsage').textContent='Terpakai '+(n/1e6).toFixed(2)+' MB dari ±3,5 MB ('+pct+'%)'+(pct>=80?' — ⚠️ segera Ekspor untuk backup':'');
+  }
+  $('expBtn').onclick=async()=>{
+    const h=loadHist(); if(!h.length) return toast('Riwayat kosong');
+    const d=new Date(), nm='riwayat-transkrip-'+d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0')+'.json';
+    const blob=new Blob([JSON.stringify({app:'transkrip-fauzan',v:1,exported:d.toISOString(),items:h},null,1)],{type:'application/json'});
+    try{ const f=new File([blob],nm,{type:'application/json'});
+      if(navigator.canShare && navigator.canShare({files:[f]})){ await navigator.share({files:[f],title:nm}); return; } }catch(e){ if(e&&e.name==='AbortError') return; }
+    download(nm, blob); toast('Riwayat diekspor');
+  };
+  $('impFile').onchange=async()=>{
+    const f=$('impFile').files[0]; if(!f) return;
+    try{
+      const j=JSON.parse(await f.text()); const items=Array.isArray(j)?j:(j.items||[]);
+      const h=loadHist(), ids=new Set(h.map(x=>x.id)); let add=0;
+      items.forEach(it=>{ if(it && it.text && !ids.has(it.id)){ h.push({id:it.id||Date.now()+Math.random(),title:it.title||'Meeting',date:it.date||'',text:it.text}); add++; } });
+      h.sort((a,b)=>b.id-a.id); writeHist(h); renderHist(); toast(add+' riwayat diimpor');
+    }catch(e){ toast('File tidak valid'); }
+    $('impFile').value='';
+  };
+  function renderHist(){
+    const box=$('histList'); const h=loadHist(); histUsage();
+    if(!h.length){ box.innerHTML='<p class="note">Belum ada.</p>'; return; }
+    box.innerHTML='';
+    h.forEach(it=>{
+      const d=document.createElement('div'); d.className='hist';
+      const info=document.createElement('div'); info.innerHTML='<b></b><br><small></small>';
+      info.querySelector('b').textContent=it.title; info.querySelector('small').textContent=it.date+' · '+it.text.split(/\s+/).length+' kata';
+      const act=document.createElement('div'); act.className='row';
+      const o=document.createElement('button'); o.className='b'; o.textContent='Buka';
+      o.onclick=()=>{ if(recording) return toast('Stop rekaman dulu'); out.value=it.text; $('judul').value=it.title; document.querySelector('[data-t=live]').click(); };
+      const sh=document.createElement('button'); sh.className='b'; sh.textContent='Bagikan';
+      sh.onclick=()=>share(it.title, it.text);
+      const tg=document.createElement('button'); tg.className='b tg'; tg.textContent='✈️ Telegram';
+      tg.onclick=()=>shareTelegram(it.title, it.text);
+      const x=document.createElement('button'); x.className='b'; x.textContent='Hapus';
+      x.onclick=()=>{ const n=h.filter(z=>z.id!==it.id); writeHist(n); renderHist(); };
+      act.append(o,sh,tg,x); d.append(info,act); box.append(d);
+    });
+  }
+  async function share(title, text){
+    if (!text.trim()) return toast('Transkrip kosong');
+    const name = safeName(title)+'.txt';
+    try{
+      const f = new File([text], name, {type:'text/plain'});
+      if (navigator.canShare && navigator.canShare({files:[f]})) { await navigator.share({files:[f], title}); return; }
+      if (navigator.share) { await navigator.share({title, text}); return; }
+    }catch(e){ if (e && e.name==='AbortError') return; }
+    copy(text);
+  }
+  $('shareBtn').onclick=()=>share($('judul').value||'Transkrip meeting', out.value);
+  const TG_MAX = 3000;   // batas aman panjang teks lewat link Telegram
+  function openTg(msg){
+    const u='https://t.me/share/url?url='+encodeURIComponent(msg);
+    const a=document.createElement('a'); a.href=u; a.target='_blank'; a.rel='noopener'; document.body.appendChild(a); a.click(); a.remove();
+  }
+  async function shareTelegram(title, text){
+    if (!text.trim()) return toast('Transkrip kosong');
+    title = title || 'Transkrip meeting';
+    const full = '📝 '+title+'\n\n'+text.trim();
+    if (full.length <= TG_MAX){ openTg(full); return; }
+    // teks panjang → kirim sebagai file (HP/tablet) atau salin + unduh .txt (laptop)
+    const name = safeName(title)+'.txt';
+    try{
+      const f = new File([full], name, {type:'text/plain'});
+      if (isAndroid && navigator.canShare && navigator.canShare({files:[f]})){ toast('Pilih Telegram di daftar aplikasi'); await navigator.share({files:[f], title}); return; }
+    }catch(e){ if (e && e.name==='AbortError') return; }
+    try{ await navigator.clipboard.writeText(full); }catch(e){}
+    download(name, new Blob([full],{type:'text/plain'}));
+    openTg('📝 '+title+' — transkrip lengkap terlampir ('+name+')');
+    toast('Teks panjang: file .txt diunduh & teks disalin — lampirkan file atau tempel di Telegram', 6000);
+  }
+  $('tgBtn').onclick=()=>shareTelegram($('judul').value, out.value);
+  $('wtgBtn').onclick=()=>shareTelegram((pendingBlob&&pendingBlob.name)||'Transkrip file', $('wout').value);
+  $('wshare').onclick=()=>share((pendingBlob&&pendingBlob.name)||'Transkrip file', $('wout').value);
+  $('fsBtn').onclick=()=>{ try{ document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); }catch(e){} };
+  if ('serviceWorker' in navigator && location.protocol==='https:'){
+    navigator.serviceWorker.register('sw.js').then(()=>{
+      // muat ulang sekali agar halaman mendapat mode multi-core (cross-origin isolation) dari service worker
+      if (!self.crossOriginIsolated){
+        const go=()=>{ try{ if(!sessionStorage.getItem('rt_coi_reload')){ sessionStorage.setItem('rt_coi_reload','1'); location.reload(); } }catch(e){} };
+        if (navigator.serviceWorker.controller) go(); else navigator.serviceWorker.addEventListener('controllerchange', go);
+      }
+    }).catch(()=>{});
+  }
+  $('qBtn').onclick=()=>{
+    const qs=[];
+    out.value.split('\n').forEach(line=>{
+      const m=line.match(/^(\[[^\]]*\])?\s*(.*)$/); const ts=m[1]||''; const body=(m[2]||'').replace(/^❓\s*/,'');
+      if (/^===/.test(body)) return;
+      body.split(/(?<=[.?!])\s+/).forEach(sn=>{ const t=sn.trim(); if (t.length>3 && isQ(t.replace(/[.]$/,''))) qs.push((ts?ts+' ':'')+t.replace(/\.$/,'?')); });
+    });
+    $('qTitle').textContent='Pertanyaan terdeteksi ('+qs.length+')';
+    $('qOut').value = qs.length ? qs.map((q,i)=>(i+1)+'. '+q).join('\n') : 'Tidak ada pertanyaan terdeteksi.';
+    $('qBox').classList.remove('hide'); $('qBox').scrollIntoView({behavior:'smooth'});
+  };
+  $('qCopy').onclick=()=>copy($('qOut').value);
+  $('qClose').onclick=()=>$('qBox').classList.add('hide');
+  $('fixBtn').onclick=()=>{
+    if(recording) return toast('Stop rekaman dulu');
+    const before=out.value;
+    out.value = before.split('\n').map(l=>{ if(/^===/.test(l)) return l; LOG=[]; const n=correct(l); const ch=LOG; LOG=null; if(ch.length) ch.forEach(c=>FIXES.push({line:n,from:c.from,to:c.to})); return n; }).join('\n');
+    FIXES=FIXES.slice(-12); renderFixes();
+    store.set('rt_draft', out.value);
+    toast(before===out.value ? 'Tidak ada yang perlu dikoreksi' : 'Kamus diterapkan ✔');
+  };
+  function aiPrompt(text, title){
+    const materi=$('materi').value.trim();
+    const istilah=[...new Set(($('kamus').value+'\n'+$('kamusUser').value).split('\n').filter(l=>l.includes('=>')&&!l.trim().startsWith('#')).map(l=>l.split('=>').pop().trim()))].join(', ');
+    return `Kamu adalah notulis rapat proyek. Berikut transkrip meeting "${title||'Meeting'}" hasil speech-to-text otomatis (bahasa Indonesia). Banyak kata salah dengar, tanda baca kurang, dan beberapa orang bicara bergantian.
+
+TUGAS:
+1. TRANSKRIP BERSIH — perbaiki kata yang salah dengar berdasarkan konteks, materi, dan daftar istilah di bawah. Pertahankan jam [jj:mm:dd]. Jangan menambah atau mengarang isi. Tandai bagian yang tidak jelas dengan [tidak jelas].
+2. NOTULEN — Ringkasan (maks 5 poin), Keputusan, Action Item (tabel: Tugas | PIC | Deadline), Pertanyaan yang belum terjawab.
+3. Jika terlihat pergantian pembicara dari konteks, beri label Pembicara 1/2/… (atau nama jika disebut).
+4. KAMUS BARU — di bagian paling akhir, buat satu blok kode berisi kata yang tadi salah dengar dan kamu koreksi (khusus istilah teknis, singkatan, nama orang/lokasi/pelanggan; BUKAN kata umum, dan BUKAN yang sudah ada di daftar istilah). Format persis satu baris per istilah:
+salah dengar | variasi salah lain => Istilah Benar
+Jika tidak ada, tulis: (tidak ada kamus baru)
+
+${materi?'MATERI / AGENDA MEETING:\n'+materi+'\n\n':''}${$('peserta').value.trim()?'PESERTA MEETING: '+$('peserta').value.trim()+'\n\n':''}DAFTAR ISTILAH YANG BENAR:
+${istilah}
+
+TRANSKRIP:
+${text}`;
+  }
+  function openAI(text, title){
+    if(!text.trim()) return toast('Transkrip kosong');
+    const p=aiPrompt(text,title); $('aiText').value=p; $('aiBox').classList.remove('hide'); copy(p);
+  }
+  $('aiBtn').onclick=()=>openAI(out.value, $('judul').value);
+  $('waiBtn').onclick=()=>openAI($('wout').value, (pendingBlob&&pendingBlob.name)||'Rekaman');
+  $('aiCopy').onclick=()=>copy($('aiText').value);
+  $('aiShare').onclick=()=>share('Prompt notulen '+($('judul').value||''), $('aiText').value);
+  $('aiClose').onclick=()=>$('aiBox').classList.add('hide');
+  $('aiBox').onclick=e=>{ if(e.target===$('aiBox')) $('aiBox').classList.add('hide'); };
+  $('copyBtn').onclick=()=>copy(out.value);
+  $('txtBtn').onclick=()=>download(safeName($('judul').value)+'.txt', new Blob([out.value],{type:'text/plain'}));
+  $('saveBtn').onclick=()=>saveHist($('judul').value, out.value);
+  $('clrBtn').onclick=()=>{ if(recording||stopping) return toast('Stop rekaman dulu'); out.value=''; store.set('rt_draft',''); toast('Dibersihkan'); };
+  $('audBtn').onclick=()=>{ if(!audioBlob) return; const ext=(audioBlob.type.includes('mp4')?'m4a':audioBlob.type.includes('ogg')?'ogg':'webm'); download(safeName($('judul').value)+'.'+ext, audioBlob); };
+  $('audToWhisper').onclick=()=>{ if(!audioBlob) return; pendingBlob=audioBlob; document.querySelector('[data-t=file]').click(); $('wstat').textContent='Audio rekaman siap. Tekan “Mulai Transkrip File”.'; };
+
+  // ---------- FILE (Whisper) ----------
+  let pendingBlob=null, busy=false;
+  $('audFile').onchange=()=>{ pendingBlob=$('audFile').files[0]||null; };
+  if (isAndroid) $('model').value='onnx-community/whisper-base';
+  function durationOf(blob){ return new Promise(res=>{ const a=document.createElement('audio'); a.preload='metadata';
+    a.onloadedmetadata=()=>res(isFinite(a.duration)?a.duration:0); a.onerror=()=>res(0); a.src=URL.createObjectURL(blob); }); }
+  async function decode(blob){
+    const ab0 = await blob.arrayBuffer();
+    const AC = window.AudioContext || window.webkitAudioContext;
+    let ctx; try{ ctx=new AC({sampleRate:SR_}); }catch(e){ ctx=new AC(); }
+    const ab = await ctx.decodeAudioData(ab0);
+    let data;
+    if (ab.sampleRate===SR_) data = ab.getChannelData(0).slice();
+    else {
+      const off = new OfflineAudioContext(1, Math.ceil(ab.duration*SR_), SR_);
+      const s = off.createBufferSource(); s.buffer=ab; s.connect(off.destination); s.start();
+      data = (await off.startRendering()).getChannelData(0).slice();
+    }
+    try{ ctx.close(); }catch(e){}
+    return data;
+  }
+  handlers.file = m => {
+    if (!busy) return;
+    if (m.type==='ready'){ $('wstat').textContent='Mentranskrip… ('+(m.device==='webgpu'?'GPU':'CPU')+')'; $('wbar').style.width='0%'; }
+    else if (m.type==='chunk'){
+      const ct = correct(clean(m.text)); if (ct && !HALU.test(ct)) $('wout').value += '['+fmt(m.start)+'] '+ct+'\n';
+      $('wout').scrollTop=$('wout').scrollHeight;
+      $('wbar').style.width=m.pct+'%'; $('wstat').textContent='Mentranskrip… '+Math.round(m.pct)+'%';
+    } else if (m.type==='done'){ busy=false; $('runW').disabled=false; $('wbar').style.width='100%'; $('wstat').textContent='Selesai ✔'; toast('Transkrip file selesai'); }
+    else if (m.type==='part'){ const r=partWait[m.id]; if(r){ delete partWait[m.id]; r.res(m); } }
+    else if (m.type==='error'){ const r=partWait[m.id]; if(r){ delete partWait[m.id]; r.rej(new Error(m.msg)); return; }
+      busy=false; $('runW').disabled=false; $('wstat').textContent='Gagal: '+m.msg+' — pastikan ada internet saat pertama kali (untuk unduh model).'; }
+  };
+  const partWait={}; let partId=0;
+  function runPart(audio, start, model){ return new Promise((res,rej)=>{ const id='p'+(++partId); partWait[id]={res,rej};
+    getWorker().postMessage({kind:'part', audio, start, model, id}, [audio.buffer]); }); }
+  $('runW').onclick = async () => {
+    if (busy) return;
+    if (recording) return toast('Stop rekaman live dulu');
+    if (!pendingBlob) return toast('Pilih file audio dulu');
+    if (isAndroid){ const d=await durationOf(pendingBlob);
+      if (d > 45*60){ $('wstat').textContent='File '+fmt(d)+' terlalu panjang untuk tablet (maks ±45 menit). Potong dulu atau proses di laptop.'; return; } }
+    busy=true; $('runW').disabled=true; $('wbar').style.width='0%'; $('wstat').textContent='Membaca audio…';
+    let audio;
+    try{ audio = await decode(pendingBlob); }
+    catch(e){ busy=false; $('runW').disabled=false; $('wstat').textContent='Audio tidak bisa dibaca. Tutup tab ini, buka aplikasi lagi (memori bersih), lalu coba lagi. Kalau tetap gagal, konversi ke mp3.'; return; }
+    const title = (pendingBlob.name || $('judul').value || 'Rekaman');
+    const total=audio.length/SR_, CH=30, model=$('model').value;
+    $('wout').value += ($('wout').value?'\n\n':'') + '=== '+title+' — '+stamp()+' (durasi '+fmt(total)+') ===\n';
+    // kirim per potongan 30 dtk supaya memori tidak penuh (file panjang)
+    const tStart=Date.now();
+    try{
+      for (let s0=0; s0<audio.length; s0+=CH*SR_){
+        const part=audio.slice(s0, Math.min(audio.length, s0+CH*SR_));
+        let e=0; for(let i=0;i<part.length;i+=8) e+=part[i]*part[i];
+        const pct0=s0/audio.length*100;
+        if (Math.sqrt(e/(part.length/8)) >= 0.004){
+          const m = await runPart(part, s0/SR_, model);
+          const ct = correct(clean(m.text)); if (ct && !HALU.test(ct)) $('wout').value += '['+fmt(m.start)+'] '+ct+'\n';
+          $('wout').scrollTop=$('wout').scrollHeight;
+        }
+        const pct=Math.min(100,(s0+CH*SR_)/audio.length*100), el=(Date.now()-tStart)/1000, eta=el/pct*(100-pct);
+        $('wbar').style.width=pct+'%'; $('wstat').textContent='Mentranskrip… '+Math.round(pct)+'% (posisi '+fmt(Math.min(total,s0/SR_+CH))+' / '+fmt(total)+') · sisa ±'+fmt(eta);
+      }
+      $('wbar').style.width='100%'; $('wstat').textContent='Selesai ✔ ('+fmt((Date.now()-tStart)/1000)+')'; toast('Transkrip file selesai');
+    }catch(err){
+      $('wstat').textContent='Gagal: '+(err&&err.message||err)+' — coba model Base, atau tutup tab lain lalu ulangi.';
+      try{ worker && worker.terminate(); }catch(e){} worker=null;   // bebaskan memori
+    }
+    audio=null; busy=false; $('runW').disabled=false;
+  };
+  $('wcopy').onclick=()=>copy($('wout').value);
+  $('wtxt').onclick=()=>download('transkrip_file.txt', new Blob([$('wout').value],{type:'text/plain'}));
+  $('wsave').onclick=()=>saveHist((pendingBlob&&pendingBlob.name)||'Transkrip file', $('wout').value);
+})();
+</script>
+</body>
+</html>
