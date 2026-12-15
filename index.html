@@ -187,6 +187,8 @@
         <option value="onnx-community/whisper-small" selected>Akurat – Whisper Small (±250 MB, disarankan untuk laptop)</option>
       </select>
       <div style="height:10px"></div>
+      <label class="chk"><input type="checkbox" id="wSpk" checked> 🧑‍🤝‍🧑 Tandai pembicara (Pembicara A, B, C…) — laptop, menambah waktu ±20%</label>
+      <div style="height:8px"></div>
       <button class="b p" id="runW" style="width:100%">Mulai Transkrip File</button>
       <div class="bar"><i id="wbar"></i></div>
       <p class="note" id="wstat">Belum ada proses.</p>
@@ -194,6 +196,11 @@
     <div class="card">
       <h2>Hasil</h2>
       <textarea id="wout" placeholder="Hasil transkrip file muncul di sini…"></textarea>
+      <div id="wSpkMap" class="hide" style="margin-top:10px;padding:10px;border:1px solid var(--line);border-radius:10px">
+        <div class="note" style="margin:0 0 6px"><b>🧑‍🤝‍🧑 Pembicara terdeteksi</b> — isi nama sekali lalu Terapkan. Dua huruf boleh diisi nama yang sama (digabung).</div>
+        <div class="row" id="wSpkRows"></div>
+        <div class="row" style="margin-top:8px"><button class="b p" id="wSpkApply">✔ Terapkan nama</button></div>
+      </div>
       <div class="row" style="margin-top:10px">
         <button class="b p" id="wshare">Bagikan</button>
         <button class="b tg" id="wtgBtn">✈️ Telegram</button>
@@ -688,8 +695,8 @@ batam => Batam
       if (m.type==='load' && m.p && m.p.status==='progress' && m.p.file){ spkFiles[m.p.file]=m.p.progress||0;
         const v=Object.values(spkFiles); spkStatus((store.get('rt_spk_ok','')?'Memuat pengenal suara… ':'Mengunduh pengenal suara (102 MB, sekali saja)… ')+Math.round(v.reduce((a,b)=>a+b,0)/v.length)+'%'); }
       else if (m.type==='ready'){ spkReady=true; store.set('rt_spk_ok','1'); spkStatus('Siap ✔ — setiap kalimat diberi label Pembicara A/B/C sesuai suaranya.'); }
-      else if (m.type==='emb') spkAssign(m.id, m.emb);
-      else if (m.type==='err') spkResolve(m.id, null);
+      else if (m.type==='emb'){ if (embWait[m.id]){ const r=embWait[m.id]; delete embWait[m.id]; r(m.emb); } else spkAssign(m.id, m.emb); }
+      else if (m.type==='err'){ if (embWait[m.id]){ const r=embWait[m.id]; delete embWait[m.id]; r(null); } else spkResolve(m.id, null); }
     };
     spkW.onerror=()=>{ spkStatus('⚠️ Pengenal suara gagal dimuat (cek internet).'); spkW=null; };
     return spkW;
@@ -831,7 +838,13 @@ batam => Batam
           self.postMessage({type:'live', start:d.offset, text, id:d.id});
           return;
         }
-        if (d.kind==='part'){ const text=await run(d.audio); self.postMessage({type:'part', start:d.start, text, id:d.id}); return; }
+        if (d.kind==='part'){
+          if (d.ts){
+            const r = await asr(d.audio, { language:'indonesian', task:'transcribe', return_timestamps:true, max_new_tokens: Math.min(440, Math.ceil(d.audio.length/16000*12)+20), no_repeat_ngram_size:4, repetition_penalty:1.15 });
+            const segs=(r.chunks||[]).map(c=>({a:c.timestamp&&c.timestamp[0], b:c.timestamp&&c.timestamp[1], t:(c.text||'').trim()}));
+            self.postMessage({type:'part', start:d.start, text:(r.text||'').trim(), segs, id:d.id}); return;
+          }
+          const text=await run(d.audio); self.postMessage({type:'part', start:d.start, text, id:d.id}); return; }
         const audio=d.audio, total=audio.length/16000, CH=30;
         for(let s=0; s<audio.length; s+=CH*16000){
           const part = audio.subarray(s, Math.min(audio.length, s+CH*16000));
@@ -1240,7 +1253,7 @@ ${text}`;
   // ---------- FILE (Whisper) ----------
   let pendingBlob=null, busy=false;
   $('audFile').onchange=()=>{ pendingBlob=$('audFile').files[0]||null; };
-  if (isAndroid) $('model').value='onnx-community/whisper-base';
+  if (isAndroid){ $('model').value='onnx-community/whisper-base'; $('wSpk').checked=false; $('wSpk').disabled=true; }
   function durationOf(blob){ return new Promise(res=>{ const a=document.createElement('audio'); a.preload='metadata';
     a.onloadedmetadata=()=>res(isFinite(a.duration)?a.duration:0); a.onerror=()=>res(0); a.src=URL.createObjectURL(blob); }); }
   async function decode(blob){
@@ -1271,8 +1284,30 @@ ${text}`;
       busy=false; $('runW').disabled=false; $('wstat').textContent='Gagal: '+m.msg+' — pastikan ada internet saat pertama kali (untuk unduh model).'; }
   };
   const partWait={}; let partId=0;
-  function runPart(audio, start, model){ return new Promise((res,rej)=>{ const id='p'+(++partId); partWait[id]={res,rej};
-    getWorker().postMessage({kind:'part', audio, start, model, id}, [audio.buffer]); }); }
+  function runPart(audio, start, model, ts){ return new Promise((res,rej)=>{ const id='p'+(++partId); partWait[id]={res,rej};
+    getWorker().postMessage({kind:'part', audio, start, model, id, ts:!!ts}, [audio.buffer]); }); }
+  // ===== pembicara untuk transkrip file =====
+  const embWait={};
+  function embedAudio(a){ return new Promise(res=>{ const v=voiced(a); if(!v) return res(null); const id='f'+Math.random().toString(36).slice(2);
+    embWait[id]=res; spkWorker().postMessage({id, audio:v},[v.buffer]); setTimeout(()=>{ if(embWait[id]){ delete embWait[id]; res(null); } },60000); }); }
+  let FCENT=[], fMap={};
+  function fAssign(emb){
+    if(!emb) return null; let best=-1, bi=-1;
+    FCENT.forEach((c,i)=>{ const s=cosSim(emb,c.v); if(s>best){ best=s; bi=i; } });
+    if (bi>=0 && (best>=SPK_TH || FCENT.length>=SPK_MAX)){ const c=FCENT[bi]; for(let i=0;i<emb.length;i++) c.v[i]=(c.v[i]*c.n+emb[i])/(c.n+1); c.n++; return c.L; }
+    const L=LETTERS[FCENT.length]; FCENT.push({L, v:Float32Array.from(emb), n:1}); renderWSpk(); return L;
+  }
+  const fName = L => (fMap[L]&&fMap[L].trim()) || ('Pembicara '+L);
+  function renderWSpk(){
+    const box=$('wSpkRows'); box.innerHTML=''; $('wSpkMap').classList.toggle('hide', !FCENT.length);
+    FCENT.forEach(c=>{ const d=document.createElement('label'); d.className='mapi';
+      d.innerHTML='<b>Pembicara '+c.L+'</b> = <input type="text" list="pesertaList" placeholder="nama…">';
+      const inp=d.querySelector('input'); inp.value=fMap[c.L]||''; inp.dataset.l=c.L; box.append(d); });
+  }
+  $('wSpkApply').onclick=()=>{ let n=0;
+    $('wSpkRows').querySelectorAll('input').forEach(inp=>{ const L=inp.dataset.l, oldN=fName(L); fMap[L]=inp.value.trim(); const newN=fName(L);
+      if (oldN!==newN){ const re=new RegExp('(^|\\] )'+oldN.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+': ','gm'); $('wout').value=$('wout').value.replace(re,(m,p)=>{ n++; return p+newN+': '; }); } });
+    toast(n?('Nama diterapkan ke '+n+' baris'):'Nama disimpan'); };
   $('runW').onclick = async () => {
     if (busy) return;
     if (recording) return toast('Stop rekaman live dulu');
@@ -1285,6 +1320,9 @@ ${text}`;
     catch(e){ busy=false; $('runW').disabled=false; $('wstat').textContent='Audio tidak bisa dibaca. Tutup tab ini, buka aplikasi lagi (memori bersih), lalu coba lagi. Kalau tetap gagal, konversi ke mp3.'; return; }
     const title = (pendingBlob.name || $('judul').value || 'Rekaman');
     const total=audio.length/SR_, CH=30, model=$('model').value;
+    const useSpk = $('wSpk').checked && !isAndroid;
+    FCENT=[]; fMap={}; renderWSpk();
+    if (useSpk){ $('wstat').textContent='Menyiapkan pengenal suara…'; spkWorker().postMessage({kind:'load'}); }
     $('wout').value += ($('wout').value?'\n\n':'') + '=== '+title+' — '+stamp()+' (durasi '+fmt(total)+') ===\n';
     // kirim per potongan 30 dtk supaya memori tidak penuh (file panjang)
     const tStart=Date.now();
@@ -1294,8 +1332,21 @@ ${text}`;
         let e=0; for(let i=0;i<part.length;i+=8) e+=part[i]*part[i];
         const pct0=s0/audio.length*100;
         if (Math.sqrt(e/(part.length/8)) >= 0.004){
-          const m = await runPart(part, s0/SR_, model);
-          const ct = correct(clean(m.text)); if (ct && !HALU.test(ct)) $('wout').value += '['+fmt(m.start)+'] '+ct+'\n';
+          const m = await runPart(part, s0/SR_, model, useSpk);
+          if (useSpk && m.segs && m.segs.length){
+            let lastL=null;
+            for (const g of m.segs){
+              const ct=correct(clean(g.t)); if(!ct || HALU.test(ct)) continue;
+              const a0=Math.max(0,(g.a||0)), b0=(g.b==null? CH : g.b);
+              const L = fAssign(await embedAudio(audio.slice(s0+Math.floor(a0*SR_), Math.min(audio.length, s0+Math.floor(b0*SR_)))));
+              const lbl = L ? fName(L)+': ' : '';
+              if (L && L===lastL && !$('wout').value.endsWith('\n\n')){ $('wout').value=$('wout').value.replace(/\n$/,' ')+ct+'\n'; }
+              else $('wout').value += '['+fmt(s0/SR_+a0)+'] '+lbl+ct+'\n';
+              lastL=L;
+            }
+          } else {
+            const ct = correct(clean(m.text)); if (ct && !HALU.test(ct)) $('wout').value += '['+fmt(m.start)+'] '+ct+'\n';
+          }
           $('wout').scrollTop=$('wout').scrollHeight;
         }
         const pct=Math.min(100,(s0+CH*SR_)/audio.length*100), el=(Date.now()-tStart)/1000, eta=el/pct*(100-pct);
