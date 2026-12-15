@@ -878,6 +878,7 @@ batam => Batam
         }
         return;
       }
+      if (m.type==='emb' || (m.type==='error' && embWait[m.id])){ const r=embWait[m.id]; if(r){ delete embWait[m.id]; r(m.type==='emb'?m.emb:null); } return; }
       if (m.type==='ready'){ wReady.device=m.device; store.set('rt_model_ok_'+mode_model,'1'); }
       if (m.type==='live' || (m.type==='error' && m.kind==='live')) handlers.live && handlers.live(m);
       else if (m.type!=='ready') handlers.file && handlers.file(m);
@@ -1333,9 +1334,9 @@ ${text}`;
     const total=audio.length/SR_, CH=30, model=$('model').value;
     const useSpk = $('wSpk').checked && !isAndroid;
     FCENT=[]; fMap={}; renderWSpk();
-    if (model==='google'){ await googleFile(pendingBlob, audio, total, useSpk); audio=null; busy=false; $('runW').disabled=false; return; }
     if (spkW && !recording){ try{ spkW.terminate(); }catch(e){} spkW=null; spkReady=false; }   // bebaskan memori pengenal suara mode live
     $('wout').value += ($('wout').value?'\n\n':'') + '=== '+title+' — '+stamp()+' (durasi '+fmt(total)+') ===\n';
+    if (model==='google'){ await googleFile(pendingBlob, audio, total, useSpk); audio=null; busy=false; $('runW').disabled=false; return; }
     // kirim per potongan 30 dtk supaya memori tidak penuh (file panjang)
     const tStart=Date.now();
     try{
@@ -1380,30 +1381,36 @@ ${text}`;
       const AC=window.AudioContext||window.webkitAudioContext; const ctx=new AC();
       const src=ctx.createMediaElementSource(el); const dest=ctx.createMediaStreamDestination(); src.connect(dest);   // tidak ke speaker
       const track=dest.stream.getAudioTracks()[0];
-      let finished=false, lastCut=0, prevFinal='', doneIdx=0, r=null, tStart=Date.now(), lastL=null, q=Promise.resolve();
+      let finished=false, lastCut=0, prevFinal='', doneIdx=0, r=null, tStart=Date.now(), lastInterim='', nLine=0, flushing=false;
       const end=(msg)=>{ if(finished) return; finished=true; try{ r&&r.stop(); }catch(e){} try{ el.pause(); }catch(e){} try{ ctx.close(); }catch(e){}
         $('stopW').classList.add('hide'); fileStop=null;
-        q.then(()=>{ $('wbar').style.width=(msg?$('wbar').style.width:'100%'); $('wstat').textContent = msg || ('Selesai ✔ ('+fmt((Date.now()-tStart)/1000)+')'); if(!msg) toast('Transkrip file selesai'); done(); }); };
+        $('wbar').style.width=(msg?$('wbar').style.width:'100%'); $('wstat').textContent = msg || ('Selesai ✔ ('+fmt((Date.now()-tStart)/1000)+')'+(useSpk?' · label pembicara menyusul beberapa detik':''));
+        if(!msg) toast('Transkrip file selesai'); done(); };
+      const finish=()=>{ if(finished||flushing) return; flushing=true;   // audio habis: paksa kalimat terakhir jadi final
+        try{ r && r.stop(); }catch(e){}
+        setTimeout(()=>{ if(lastInterim.trim()){ writeLine(lastInterim, lastCut, total); lastInterim=''; } end(); }, 4000); };
       fileStop=()=>end('Dihentikan di posisi '+fmt(el.currentTime)+' / '+fmt(total));
       $('stopW').classList.remove('hide');
-      const writeLine=(text, at0, at1)=>{ q=q.then(async()=>{
-        const ct=correct(clean(text)); if(!ct || HALU.test(ct)) return;
-        let L=null;
-        if (useSpk){ const a0=Math.max(0,Math.floor(at0*SR_)), a1=Math.min(audio.length, Math.floor(at1*SR_)); if(a1-a0>SR_) L=fAssign(await embedAudio(audio.slice(a0,a1))); }
-        const lbl=L?fName(L)+': ':'';
-        if (L && L===lastL && !$('wout').value.endsWith('\n\n')) $('wout').value=$('wout').value.replace(/\n$/,' ')+ct+'\n';
-        else $('wout').value += '['+fmt(at0)+'] '+lbl+ct+'\n';
-        lastL=L; $('wout').scrollTop=$('wout').scrollHeight; }); };
+      const writeLine=(text, at0, at1)=>{
+        let ct=correct(clean(text)); if(!ct || HALU.test(ct)) return;
+        ct=ct.charAt(0).toUpperCase()+ct.slice(1); if(!/[.?!]$/.test(ct)) ct+= isQ(ct)?'?':'.';
+        const id='gf'+(++nLine), a0=Math.max(0,Math.floor(at0*SR_)), a1=Math.min(audio.length, Math.floor(at1*SR_));
+        const tok = (useSpk && a1-a0>SR_) ? '⟦'+id+'⟧: ' : '';
+        $('wout').value += '['+fmt(at0)+'] '+tok+ct+'\n'; $('wout').scrollTop=$('wout').scrollHeight;
+        if (tok) embedAudio(audio.slice(a0,a1)).then(emb=>{ const L=fAssign(emb); $('wout').value=$('wout').value.split(tok).join(L? fName(L)+': ' : ''); });
+      };
       const mk=()=>{ const x=new SR(); x.lang='id-ID'; x.continuous=true; x.interimResults=true;
         x.onstart=()=>{ doneIdx=0; prevFinal=''; };
-        x.onresult=ev=>{ for(let i=ev.resultIndex;i<ev.results.length;i++){ const res=ev.results[i];
+        x.onresult=ev=>{ let interim=''; for(let i=ev.resultIndex;i<ev.results.length;i++){ const res=ev.results[i];
+          if(!res.isFinal){ interim+=res[0].transcript; continue; }
           if(res.isFinal && i>=doneIdx){ doneIdx=i+1; let t=res[0].transcript.trim();
             if(prevFinal && t.toLowerCase().startsWith(prevFinal.toLowerCase())) t=t.slice(prevFinal.length).trim(); prevFinal=res[0].transcript.trim();
-            const now=el.currentTime; writeLine(t, Math.max(lastCut, now-20), now); lastCut=now; } } };
+            const now=el.currentTime; writeLine(t, Math.max(lastCut, now-20), now); lastCut=now; lastInterim=''; } }
+          if (interim) lastInterim=interim; };
         x.onerror=e=>{ if(e.error==='not-allowed'||e.error==='service-not-allowed') end('Gagal: izin mesin suara Google ditolak'); else if(e.error==='network') end('Gagal: mesin Google butuh internet'); };
-        x.onend=()=>{ if(!finished && !el.ended){ setTimeout(()=>{ if(!finished){ r=mk(); try{ r.start(track); }catch(e){} } },50); } };
+        x.onend=()=>{ if(!finished && !flushing && !el.ended){ setTimeout(()=>{ if(!finished){ r=mk(); try{ r.start(track); }catch(e){} } },50); } };
         return x; };
-      el.onended=()=>setTimeout(()=>end(), 2500);   // beri waktu kalimat terakhir selesai
+      el.onended=()=>finish();
       el.ontimeupdate=()=>{ const pct=el.currentTime/total*100; $('wbar').style.width=pct+'%'; $('wstat').textContent='Mentranskrip (Google)… '+Math.round(pct)+'% (posisi '+fmt(el.currentTime)+' / '+fmt(total)+') · sisa ±'+fmt(total-el.currentTime); };
       el.onerror=()=>end('Gagal: audio tidak bisa diputar');
       try{ await ctx.resume(); r=mk(); r.start(track); await el.play(); tStart=Date.now(); }
