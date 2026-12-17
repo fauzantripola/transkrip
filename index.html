@@ -1016,9 +1016,7 @@ batam => Batam
       const ib=$('interim');
       lastEvt=Date.now();
       ib.classList.add('hide');
-      if (interim){ liveInterim=interim; setLive(interim); lastHeard=Date.now();
-        // kalimat terlalu panjang tanpa jeda → potong supaya cepat jadi baris final
-        if (!r._cut && interim.trim().split(/\s+/).length >= 28){ r._cut=true; try{ r.stop(); }catch(_){} } }
+      if (interim){ liveInterim=interim; setLive(interim); lastHeard=Date.now(); }   // tidak dipotong paksa: memotong membuat kata terakhir hilang/berganti
       live.textContent = interim ? 'mendengarkan…' : '';
     };
     r.onspeechstart = () => { lastHeard=Date.now(); };
