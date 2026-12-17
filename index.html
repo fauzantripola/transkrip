@@ -337,7 +337,7 @@
   const elapsed = () => (Date.now()-t0-pausedMs-(paused?Date.now()-pauseAt:0))/1000;
   let stream=null, mediaRec=null, chunks=[], audioBlob=null, lastFinal='';
   out.value = store.get('rt_draft','');
-  out.addEventListener('input',()=>store.set('rt_draft', out.value));
+  out.addEventListener('input',()=>{ liveStr=''; store.set('rt_draft', out.value); });
 
   // ---------- SUMBER SUARA ----------
   const chromeVer = (()=>{ try{ const b=(navigator.userAgentData&&navigator.userAgentData.brands)||[]; const x=b.find(z=>/Chrome|Chromium|Edge/.test(z.brand)); if(x) return +x.version; }catch(e){} const m=navigator.userAgent.match(/(?:Chrome|Edg)\/(\d+)/); return m?+m[1]:0; })();
@@ -974,11 +974,24 @@ batam => Batam
 
   // ---------- LIVE: GOOGLE ----------
   let srFast=0, rec=null, doneIdx=0, prevFinal='', lastHeard=0, lastFinalAt=0, liveInterim='', lastEvt=0, srWatch=null;
-  function flushInterim(){ const t=liveInterim.trim(); liveInterim=''; if(t && headerDone){ appendLine(t, null, null); $('interim').classList.add('hide'); } }
+  // baris sementara: ucapan langsung tampil di kolom transkrip, lalu diganti versi final
+  let liveStr='', liveStartSec=null;
+  function clearLive(){ if(!liveStr) return; const v=out.value;
+    if (v.endsWith(liveStr)) out.value=v.slice(0,v.length-liveStr.length); else { const i=v.lastIndexOf(liveStr); if(i>=0) out.value=v.slice(0,i)+v.slice(i+liveStr.length); }
+    liveStr=''; }
+  function setLive(text){
+    clearLive(); writeHeader();
+    if (liveStartSec==null) liveStartSec=(Date.now()-t0)/1000;
+    let t=correct(clean(text)); if(!t) return; t=t.charAt(0).toUpperCase()+t.slice(1);
+    const pre = (out.value && !out.value.endsWith('\n')) ? '\n' : '';
+    liveStr = pre + ($('useTs').checked ? '['+clockAt(liveStartSec)+'] ' : '') + t + ' …';
+    out.value += liveStr; out.scrollTop = out.scrollHeight;
+  }
+  function flushInterim(){ const t=liveInterim.trim(); liveInterim=''; const st=liveStartSec; clearLive(); liveStartSec=null; if(t && headerDone){ appendLine(t, st, null); } }
   function makeRec(){
     const r = new SR();
     r.lang='id-ID'; r.interimResults=true; r.maxAlternatives=1; r.continuous=true;
-    r.onstart = () => { r._t=Date.now(); doneIdx=0; prevFinal=''; lastEvt=Date.now(); lastFinalAt=lastFinalAt||Date.now(); };
+    r.onstart = () => { r._t=Date.now(); r._cut=false; doneIdx=0; prevFinal=''; lastEvt=Date.now(); lastFinalAt=lastFinalAt||Date.now(); };
     r.onresult = e => {
       let interim='';
       for (let i=e.resultIndex;i<e.results.length;i++){
@@ -989,15 +1002,18 @@ batam => Batam
           let t=res[0].transcript.trim();
           if (prevFinal && t.toLowerCase().startsWith(prevFinal.toLowerCase())) t=t.slice(prevFinal.length).trim(); // bug Android: hasil kumulatif
           prevFinal=res[0].transcript.trim();
+          const st=liveStartSec; clearLive(); liveStartSec=null;
           if (lastFinalAt && Date.now()-lastFinalAt > 4000 && out.value && !out.value.endsWith('\n\n')) out.value += '\n';   // jeda panjang → paragraf baru (kemungkinan ganti pembicara)
           lastFinalAt = Date.now();
-          let sid=null; try{ sid=spkFromRing(); }catch(_){ sid=null; } liveInterim=''; appendLine(t, null, sid); if (sid && !out.value.includes('⟦'+sid+'⟧')) spkPending.delete(sid);
+          let sid=null; try{ sid=spkFromRing(); }catch(_){ sid=null; } liveInterim=''; appendLine(t, st, sid); if (sid && !out.value.includes('⟦'+sid+'⟧')) spkPending.delete(sid);
         } else interim += res[0].transcript;
       }
       const ib=$('interim');
       lastEvt=Date.now();
-      if (interim){ liveInterim=interim; ib.textContent=correct(interim); ib.classList.remove('hide'); lastHeard=Date.now(); }
-      else if (Date.now()-lastHeard>1500) ib.classList.add('hide');
+      ib.classList.add('hide');
+      if (interim){ liveInterim=interim; setLive(interim); lastHeard=Date.now();
+        // kalimat terlalu panjang tanpa jeda → potong supaya cepat jadi baris final
+        if (!r._cut && interim.trim().split(/\s+/).length >= 28){ r._cut=true; try{ r.stop(); }catch(_){} } }
       live.textContent = interim ? 'mendengarkan…' : '';
     };
     r.onspeechstart = () => { lastHeard=Date.now(); };
@@ -1077,6 +1093,7 @@ batam => Batam
     toast('Rekaman selesai');
   }
   function mark(txt){
+    clearLive();
     writeHeader();
     out.value += (out.value && !out.value.endsWith('\n') ? '\n' : '') + '['+clockAt((Date.now()-t0)/1000)+'] '+txt+'\n';
     out.scrollTop=out.scrollHeight; store.set('rt_draft', out.value);
