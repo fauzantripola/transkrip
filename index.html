@@ -89,11 +89,13 @@
 <header>
   <div><h1>🎙️ Rekam & Transkrip Meeting</h1>
   <p>Bahasa Indonesia · gratis · Chrome laptop & tablet</p>
-  <p style="font-size:12px;opacity:.75;margin-top:2px">Created by Fauzan · Tripola</p></div>
+  <p style="font-size:12px;opacity:.75;margin-top:2px">Created by Fauzan · Tripola · <span id="appVer">v40</span></p></div>
   <button class="hbtn" id="fsBtn" style="margin-top:6px">⛶ Layar Penuh</button>
 </header>
 <main>
   <div id="warn" class="warn"></div>
+  <div id="updBar" class="warn" style="display:none;background:#dbeafe;color:#1e3a8a;cursor:pointer">🔄 <b>Versi baru aplikasi tersedia.</b> Ketuk di sini untuk memuat ulang.</div>
+  <div id="recoverBar" class="warn" style="display:none"></div>
 
   <div class="tabs">
     <button class="tab on" data-t="live">Rekam Live</button>
@@ -127,12 +129,13 @@
       <button id="recBtn" class="b p">● Mulai Rekam</button>
       <button id="pauseBtn" class="b hide">⏸ Pause</button>
       <div class="stat"><span><span id="dot" class="dot"></span><span id="state">Siap</span></span><span id="timer">00:00</span></div>
-      <label class="chk"><input type="checkbox" id="saveAudio"> Simpan juga file audio (cadangan, bisa diunduh setelah selesai)</label>
+      <div id="lvlBox" class="hide" style="margin:6px 0 2px"><div style="height:8px;background:var(--line);border-radius:5px;overflow:hidden"><i id="lvlBar" style="display:block;height:100%;width:0;background:#16a34a;transition:width .1s"></i></div><p class="note" id="lvlNote" style="margin:3px 0 0"></p></div>
+      <label class="chk"><input type="checkbox" id="saveAudio"> Simpan juga file audio (cadangan — tetap aman walau tab tertutup/crash)</label>
       <label class="chk"><input type="checkbox" id="useTs" checked> Tampilkan jam [jj:mm:dd] di tiap kalimat</label>
       <label class="chk"><input type="checkbox" id="kamusChk" checked> 📖 Koreksi istilah otomatis (kamus tim FTTH/FWA)</label>
       <label class="chk hide"><input type="checkbox" id="spkAuto"> 🧑‍🤝‍🧑 Kenali pembicara otomatis dari suara (beta) — label Pembicara A, B, C…</label>
       <p class="note hide" id="spkAutoNote" style="margin-top:2px"></p>
-      <label class="chk"><input type="checkbox" id="nsChk" checked> 🔇 Saring suara bising mic (noise suppression + peredam gema + penguat suara otomatis)</label>
+      <label class="chk"><input type="checkbox" id="nsChk" checked> 🔇 Saring suara bising mic (kipas, dengung) + penguat suara otomatis</label>
       <p class="note" id="nsNote" style="margin-top:2px"></p>
       <div id="live"></div>
     </div>
@@ -168,7 +171,7 @@
         <audio id="player" controls></audio>
         <div class="row" style="margin-top:6px">
           <button class="b" id="audBtn">Unduh Audio</button>
-          <button class="b" id="audToWhisper">Transkrip ulang audio ini (Whisper)</button>
+          <button class="b" id="audToWhisper">Transkrip ulang audio ini (lebih lengkap)</button>
         </div>
       </div>
     </div>
@@ -814,12 +817,38 @@ batam => Batam
   async function keepAwake(){ try{ if(navigator.wakeLock) window._wl = await navigator.wakeLock.request('screen'); }catch(e){} }
   document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible' && recording) keepAwake(); });
 
+  // ===== cadangan audio: tiap detik disimpan ke penyimpanan browser (IndexedDB) =====
+  const BK={ db:null,
+    open(){ if(this.db) return Promise.resolve(this.db); return new Promise((res,rej)=>{ const r=indexedDB.open('rt_audio',1);
+      r.onupgradeneeded=()=>{ r.result.createObjectStore('chunks',{autoIncrement:true}); r.result.createObjectStore('meta'); };
+      r.onsuccess=()=>res(this.db=r.result); r.onerror=()=>rej(r.error); }); },
+    async tx(stores, mode, fn){ const db=await this.open(); return new Promise((res,rej)=>{ const t=db.transaction(stores,mode); let out; Promise.resolve(fn(t)).then(v=>out=v); t.oncomplete=()=>res(out); t.onerror=()=>rej(t.error); }); },
+    start(mime, title){ return this.tx(['chunks','meta'],'readwrite',t=>{ t.objectStore('chunks').clear(); t.objectStore('meta').put({start:Date.now(), mime, title, done:false, n:0},'cur'); }).catch(()=>{}); },
+    add(blob){ return this.tx(['chunks'],'readwrite',t=>{ t.objectStore('chunks').add(blob); }).catch(()=>{}); },
+    meta(){ return this.tx(['meta'],'readonly',t=>new Promise(r=>{ const q=t.objectStore('meta').get('cur'); q.onsuccess=()=>r(q.result||null); q.onerror=()=>r(null); })).catch(()=>null); },
+    setDone(){ return this.tx(['meta'],'readwrite',t=>{ const st=t.objectStore('meta'); const q=st.get('cur'); q.onsuccess=()=>{ if(q.result){ q.result.done=true; st.put(q.result,'cur'); } }; }).catch(()=>{}); },
+    blob(mime){ return this.tx(['chunks'],'readonly',t=>new Promise(r=>{ const q=t.objectStore('chunks').getAll(); q.onsuccess=()=>r(new Blob(q.result||[],{type:mime||'audio/webm'})); q.onerror=()=>r(null); })).catch(()=>null); }
+  };
+  async function checkRecover(){
+    try{ const m=await BK.meta(); if(!m || m.done) return; const b=await BK.blob(m.mime); if(!b || b.size<20000) return;
+      const bar=$('recoverBar'), when=new Date(m.start).toLocaleString('id-ID',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'});
+      bar.innerHTML='⚠️ Ada rekaman yang terputus (<b></b>, mulai '+when+', '+(b.size/1048576).toFixed(1)+' MB). Audionya selamat. '
+        +'<span class="row" style="margin-top:6px"><button class="b p" id="recT">Transkrip ulang</button><button class="b" id="recD">Unduh audio</button><button class="b" id="recX">Abaikan</button></span>';
+      bar.querySelector('b').textContent=m.title||'Meeting'; bar.style.display='block';
+      const name=safeName(m.title||'rekaman')+'_terputus.webm';
+      $('recT').onclick=()=>{ pendingBlob=new File([b],name,{type:b.type}); document.querySelector('[data-t=file]').click(); $('wstat').textContent='Audio rekaman terputus siap ('+name+'). Tekan “Mulai Transkrip File”.'; };
+      $('recD').onclick=()=>download(name, b);
+      $('recX').onclick=()=>{ BK.setDone(); bar.style.display='none'; };
+    }catch(e){}
+  }
+  setTimeout(checkRecover, 1500);
   function startAudioSave(s){
     if (!$('saveAudio').checked) return;
     try{
       chunks=[]; mediaRec=new MediaRecorder(s);
-      mediaRec.ondataavailable=e=>e.data.size&&chunks.push(e.data);
-      mediaRec.onstop=()=>{ audioBlob=new Blob(chunks,{type:mediaRec.mimeType||'audio/webm'}); $('player').src=URL.createObjectURL(audioBlob); $('audioBox').classList.remove('hide'); };
+      BK.start(mediaRec.mimeType||'audio/webm', $('judul').value||'Meeting'); $('recoverBar').style.display='none';
+      mediaRec.ondataavailable=e=>{ if(e.data.size){ chunks.push(e.data); BK.add(e.data); } };
+      mediaRec.onstop=()=>{ setTimeout(()=>BK.setDone(), 1500); audioBlob=new Blob(chunks,{type:mediaRec.mimeType||'audio/webm'}); $('player').src=URL.createObjectURL(audioBlob); $('audioBox').classList.remove('hide'); };
       mediaRec.start(1000);
     }catch(e){ toast('Audio tidak bisa disimpan, transkrip tetap jalan'); }
   }
@@ -1036,6 +1065,31 @@ batam => Batam
     return r;
   }
 
+  // ---------- indikator suara masuk ----------
+  let lvlCtx=null, lvlTimer=null;
+  function startLevel(st){
+    stopLevel(); if (!st || !st.getAudioTracks().some(t=>t.readyState==='live')) return;
+    try{
+      lvlCtx=new (window.AudioContext||window.webkitAudioContext)(); const an=lvlCtx.createAnalyser(); an.fftSize=1024;
+      lvlCtx.createMediaStreamSource(st).connect(an); const buf=new Float32Array(an.fftSize);
+      let lastVoice=Date.now(), lastLen=out.value.length, lastTextAt=Date.now(), heard=false;
+      $('lvlBox').classList.remove('hide');
+      lvlTimer=setInterval(()=>{
+        if (!recording) return; if (paused){ $('lvlBar').style.width='0'; $('lvlNote').textContent='⏸ dijeda'; return; }
+        an.getFloatTimeDomainData(buf); let e=0; for(let i=0;i<buf.length;i++) e+=buf[i]*buf[i]; const rms=Math.sqrt(e/buf.length);
+        $('lvlBar').style.width=Math.min(100, Math.sqrt(rms)*180)+'%';
+        const now=Date.now(); if (rms>0.008){ lastVoice=now; heard=true; }
+        if (out.value.length!==lastLen){ lastLen=out.value.length; lastTextAt=now; }
+        let t, c='';
+        if (now-lastVoice>20000){ t='🔇 Tidak ada suara masuk '+Math.round((now-lastVoice)/1000)+' detik — cek sumber suara (Zoom/Meet pakai headset? pilih “Suara laptop + mic”).'; c='#b91c1c'; }
+        else if (heard && now-lastTextAt>45000){ t='⚠️ Suara masuk tapi belum ada teks '+Math.round((now-lastTextAt)/1000)+' detik — cek internet.'; c='#b45309'; }
+        else t='🔊 Suara masuk';
+        $('lvlNote').textContent=t; $('lvlNote').style.color=c;
+      }, 150);
+    }catch(e){}
+  }
+  function stopLevel(){ clearInterval(lvlTimer); lvlTimer=null; try{ lvlCtx && lvlCtx.close(); }catch(e){} lvlCtx=null; $('lvlBox').classList.add('hide'); }
+
   // ---------- START / STOP ----------
   async function start(){
     if (insecure){ warn(insecureMsg); toast('Buka lewat link https'); return; }
@@ -1061,6 +1115,7 @@ batam => Batam
         await startTap(curTrack);
       }
       $('warn').style.display='none';
+      startLevel(stream);
     }catch(e){
       recording=false; setUI(false); clearInterval(tick); releaseSource();
       const laptop = $('source').value!=='mic';
@@ -1072,7 +1127,7 @@ batam => Batam
   function stop(){
     if (!recording) return;
     if (paused){ pausedMs+=Date.now()-pauseAt; paused=false; }
-    recording=false; clearInterval(tick); clearInterval(srWatch); setUI(false);
+    recording=false; clearInterval(tick); clearInterval(srWatch); stopLevel(); setUI(false);
     try{ window._wl && window._wl.release(); }catch(e){}
     try{ mediaRec && mediaRec.state!=='inactive' && mediaRec.stop(); }catch(e){}
     if (mode==='google'){ try{ rec && rec.stop(); }catch(e){} live.textContent=''; $('interim').classList.add('hide'); }
@@ -1236,7 +1291,11 @@ batam => Batam
   $('wshare').onclick=()=>share((pendingBlob&&pendingBlob.name)||'Transkrip file', $('wout').value);
   $('fsBtn').onclick=()=>{ try{ document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); }catch(e){} };
   if ('serviceWorker' in navigator && location.protocol==='https:'){
-    navigator.serviceWorker.register('sw.js').then(()=>{
+    const hadCtl = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', ()=>{ if (hadCtl && self.crossOriginIsolated) $('updBar').style.display='block'; });
+    $('updBar').onclick=()=>{ if (recording) return toast('Stop rekaman dulu, baru muat ulang'); location.reload(); };
+    navigator.serviceWorker.register('sw.js').then(reg=>{
+      setInterval(()=>{ try{ reg.update(); }catch(e){} }, 20*60*1000);   // cek versi baru tiap 20 menit
       // muat ulang sekali agar halaman mendapat mode multi-core (cross-origin isolation) dari service worker
       if (!self.crossOriginIsolated){
         const go=()=>{ try{ if(!sessionStorage.getItem('rt_coi_reload')){ sessionStorage.setItem('rt_coi_reload','1'); location.reload(); } }catch(e){} };
