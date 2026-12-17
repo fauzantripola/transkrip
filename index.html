@@ -366,10 +366,11 @@
       capStreams.push(ms); return ms.getAudioTracks()[0];
     }
     if (mode==='google' && !canTrackSR) throw new Error('Mode suara laptop dengan mesin Google butuh Chrome laptop versi 135+. Update Chrome dulu.');
-    const ds = await navigator.mediaDevices.getDisplayMedia({ video:true, audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}, systemAudio:'include', selfBrowserSurface:'exclude', surfaceSwitching:'include' });
+    const ds = await navigator.mediaDevices.getDisplayMedia({ video:{ width:{max:320}, height:{max:240}, frameRate:{max:1} }, audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}, systemAudio:'include', selfBrowserSurface:'exclude', surfaceSwitching:'include' });
     capStreams.push(ds);
     const at = ds.getAudioTracks()[0];
     if (!at) throw new Error('NOAUDIO');
+    ds.getVideoTracks().forEach(v=>{ try{ v.enabled=false; v.applyConstraints({frameRate:1,width:320,height:240}).catch(()=>{}); }catch(e){} });   // gambar layar tidak dipakai → hemat memori
     at.addEventListener('ended',()=>{ if(recording){ toast('Berbagi suara laptop dihentikan'); stop(); } });
     if (src==='laptop') return at;
     const ms = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
@@ -972,12 +973,12 @@ batam => Batam
   }
 
   // ---------- LIVE: GOOGLE ----------
-  let rec=null, doneIdx=0, prevFinal='', lastHeard=0, lastFinalAt=0, liveInterim='', lastEvt=0, srWatch=null;
+  let srFast=0, rec=null, doneIdx=0, prevFinal='', lastHeard=0, lastFinalAt=0, liveInterim='', lastEvt=0, srWatch=null;
   function flushInterim(){ const t=liveInterim.trim(); liveInterim=''; if(t && headerDone){ appendLine(t, null, null); $('interim').classList.add('hide'); } }
   function makeRec(){
     const r = new SR();
     r.lang='id-ID'; r.interimResults=true; r.maxAlternatives=1; r.continuous=true;
-    r.onstart = () => { doneIdx=0; prevFinal=''; lastEvt=Date.now(); lastFinalAt=lastFinalAt||Date.now(); };
+    r.onstart = () => { r._t=Date.now(); doneIdx=0; prevFinal=''; lastEvt=Date.now(); lastFinalAt=lastFinalAt||Date.now(); };
     r.onresult = e => {
       let interim='';
       for (let i=e.resultIndex;i<e.results.length;i++){
@@ -1008,7 +1009,8 @@ batam => Batam
       flushInterim();   // kalimat yang belum sempat final jangan hilang
       if (!(recording && mode==='google') || paused) return;
       lastEvt=Date.now();
-      if (curTrack){ setTimeout(()=>{ if(recording && mode==='google' && !paused && curTrack && curTrack.readyState==='live'){ rec=makeRec(); try{ startRec(rec); }catch(_){} } }, 50); return; }
+      const quick = Date.now()-(r._t||0) < 2000; srFast = quick ? srFast+1 : 0; const wait = srFast>2 ? Math.min(5000, 300*srFast) : 50;
+      if (curTrack){ r.onresult=r.onend=r.onerror=r.onstart=null; setTimeout(()=>{ if(recording && mode==='google' && !paused && curTrack && curTrack.readyState==='live'){ if(srFast>8){ curTrack=null; toast('Sumber suara bermasalah → pakai mic bawaan'); } rec=makeRec(); try{ startRec(rec); }catch(_){} } }, wait); return; }
       try{ r.start(); }                                   // sambung ulang secepatnya
       catch(_){ setTimeout(()=>{ if(recording && mode==='google'){ try{ r.start(); }catch(__){ rec=makeRec(); try{rec.start();}catch(___){} } } }, 120); }
     };
@@ -1435,7 +1437,7 @@ ${text}`;
       const AC=window.AudioContext||window.webkitAudioContext; const ctx=new AC();
       const src=ctx.createMediaElementSource(el); const dest=ctx.createMediaStreamDestination(); src.connect(dest);   // tidak ke speaker
       const track=dest.stream.getAudioTracks()[0];
-      let finished=false, lastCut=0, prevFinal='', doneIdx=0, r=null, tStart=Date.now(), lastInterim='', nLine=0, flushing=false, lastEvt=Date.now(), lastPos=-1, stuck=0, dog=null;
+      let fast=0, finished=false, lastCut=0, prevFinal='', doneIdx=0, r=null, tStart=Date.now(), lastInterim='', nLine=0, flushing=false, lastEvt=Date.now(), lastPos=-1, stuck=0, dog=null;
       // label pembicara: antre satu per satu di latar belakang, tidak menghambat transkrip
       const spkQ=[]; let spkBusy=false, spkLeft=0;
       const spkPump=async()=>{ if(spkBusy) return; spkBusy=true;
@@ -1463,7 +1465,7 @@ ${text}`;
         if (tok){ spkQ.push({tok,a0,a1}); spkLeft++; spkPump(); }
       };
       const mk=()=>{ const x=new SR(); x.lang='id-ID'; x.continuous=true; x.interimResults=true;
-        x.onstart=()=>{ doneIdx=0; prevFinal=''; lastEvt=Date.now(); };
+        x.onstart=()=>{ x._t=Date.now(); doneIdx=0; prevFinal=''; lastEvt=Date.now(); };
         x.onresult=ev=>{ lastEvt=Date.now(); let interim=''; for(let i=ev.resultIndex;i<ev.results.length;i++){ const res=ev.results[i];
           if(!res.isFinal){ interim+=res[0].transcript; continue; }
           if(res.isFinal && i>=doneIdx){ doneIdx=i+1; let t=res[0].transcript.trim();
@@ -1472,7 +1474,8 @@ ${text}`;
           if (interim) lastInterim=interim; };
         x.onerror=e=>{ if(e.error==='not-allowed'||e.error==='service-not-allowed') end('Gagal: izin mesin suara Google ditolak'); else if(e.error==='network') end('Gagal: mesin Google butuh internet'); };
         x.onend=()=>{ if(lastInterim.trim() && !flushing){ const now=el.currentTime; writeLine(lastInterim, lastCut, now); lastCut=now; lastInterim=''; }   // jangan buang kalimat yang terpotong
-          if(!finished && !flushing && !el.ended){ setTimeout(()=>{ if(!finished){ r=mk(); try{ r.start(track); }catch(e){} } },50); } };
+          const quick=Date.now()-(x._t||0)<2000; fast = quick? fast+1 : 0; x.onresult=x.onend=x.onerror=x.onstart=null;
+          if(!finished && !flushing && !el.ended){ setTimeout(()=>{ if(!finished){ r=mk(); try{ r.start(track); }catch(e){} } }, fast>2? Math.min(5000,300*fast) : 50); } };
         return x; };
       el.onended=()=>finish();
       el.ontimeupdate=()=>{ const pct=el.currentTime/playLen*100, left=(playLen-el.currentTime)/rate;
