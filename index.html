@@ -333,11 +333,16 @@
 
   // ---------- shared state ----------
   const out=$('out'), live=$('live');
+  { const D=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value');
+    Object.defineProperty(out,'value',{ configurable:true, get(){ return D.get.call(out); },
+      set(v){ const ed=document.activeElement===out, a=out.selectionStart, b=out.selectionEnd, st=out.scrollTop; D.set.call(out,v);
+        if (ed){ try{ out.setSelectionRange(Math.min(a,v.length), Math.min(b,v.length)); }catch(e){} out.scrollTop=st; } } }); }
+  const autoScroll = () => { if (document.activeElement!==out) out.scrollTop = out.scrollHeight; };
   let recording=false, paused=false, pausedMs=0, pauseAt=0, mode='', t0=0, tick=null, headerDone=false, sessStart=0;
   const elapsed = () => (Date.now()-t0-pausedMs-(paused?Date.now()-pauseAt:0))/1000;
   let stream=null, mediaRec=null, chunks=[], audioBlob=null, lastFinal='';
   out.value = store.get('rt_draft','');
-  out.addEventListener('input',()=>{ liveStr=''; store.set('rt_draft', out.value); });
+  out.addEventListener('input',()=>store.set('rt_draft', out.value));
 
   // ---------- SUMBER SUARA ----------
   const chromeVer = (()=>{ try{ const b=(navigator.userAgentData&&navigator.userAgentData.brands)||[]; const x=b.find(z=>/Chrome|Chromium|Edge/.test(z.brand)); if(x) return +x.version; }catch(e){} const m=navigator.userAgent.match(/(?:Chrome|Edg)\/(\d+)/); return m?+m[1]:0; })();
@@ -346,7 +351,7 @@
   let capStreams=[], curTrack=null, mixCtx=null;
   function srcNote(){
     const v=$('source').value, g=$('engine').value==='google';
-    if (v==='mic'){ $('srcNote').textContent='Merekam semua suara yang terdengar mic: speaker laptop + orang di ruangan.'; return; }
+    if (v==='mic'){ $('srcNote').innerHTML='Merekam semua suara yang terdengar mic: speaker laptop + orang di ruangan.<br>⚠️ Zoom/Meet <b>pakai headset</b>? Suara peserta tidak masuk mic → pilih <b>Suara laptop + mic</b>.'; return; }
     if (g && !canTrackSR){ $('srcNote').textContent='⚠️ Butuh Chrome laptop versi 135 ke atas (sekarang: '+(chromeVer||'?')+'). Update Chrome, atau pilih mesin Whisper.'; return; }
     $('srcNote').innerHTML = (v==='laptop'
       ? 'Hanya suara yang keluar dari laptop. Suara ruangan & suara Bapak sendiri <b>tidak</b> ikut.'
@@ -359,10 +364,10 @@
   async function getSourceTrack(){
     const src=$('source').value;
     if (src==='mic'){
-      if (!$('nsChk').checked) return null;
       if (mode==='google' && !canTrackSR) return null;          // Android/Chrome lama: penyaringan diatur sistem
-      if (mode!=='google') return null;                          // Whisper sudah pakai mic tersaring
-      const ms = await navigator.mediaDevices.getUserMedia({audio:{noiseSuppression:true,echoCancellation:true,autoGainControl:true,channelCount:1}});
+      if (mode!=='google') return null;                          // Whisper memakai mic sendiri (tanpa peredam gema)
+      // peredam gema WAJIB mati: kalau nyala, suara peserta Zoom/Meet dari speaker laptop ikut dihapus
+      const ms = await navigator.mediaDevices.getUserMedia({audio:{noiseSuppression:$('nsChk').checked,echoCancellation:false,autoGainControl:true,channelCount:1}});
       capStreams.push(ms); return ms.getAudioTracks()[0];
     }
     if (mode==='google' && !canTrackSR) throw new Error('Mode suara laptop dengan mesin Google butuh Chrome laptop versi 135+. Update Chrome dulu.');
@@ -647,7 +652,7 @@ batam => Batam
       else if (spkPending.has(spkId)) lbl='⟦'+spkId+'⟧: '; }
     const line = ($('useTs').checked ? '['+clockAt(sec)+'] ' : '') + lbl + text;
     out.value += (out.value && !out.value.endsWith('\n') ? '\n' : '') + line + '\n';
-    out.scrollTop = out.scrollHeight;
+    autoScroll();
     store.set('rt_draft', out.value);
     if (changes.length) logFixes(line, changes);
   }
@@ -942,7 +947,7 @@ batam => Batam
   async function startWhisper(){
     mode_model=$('engine').value;
     curTrack = await getSourceTrack();
-    stream = curTrack ? new MediaStream([curTrack]) : await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1}});
+    stream = curTrack ? new MediaStream([curTrack]) : await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:$('nsChk').checked,autoGainControl:true,channelCount:1}});
     const AC = window.AudioContext||window.webkitAudioContext;
     try{ actx=new AC({sampleRate:SR_}); }catch(e){ actx=new AC(); }
     if (actx.state==='suspended') await actx.resume();
@@ -985,7 +990,7 @@ batam => Batam
     let t=correct(clean(text)); if(!t) return; t=t.charAt(0).toUpperCase()+t.slice(1);
     const pre = (out.value && !out.value.endsWith('\n')) ? '\n' : '';
     liveStr = pre + ($('useTs').checked ? '['+clockAt(liveStartSec)+'] ' : '') + t + ' …';
-    out.value += liveStr; out.scrollTop = out.scrollHeight;
+    out.value += liveStr; autoScroll();
   }
   function flushInterim(){ const t=liveInterim.trim(); liveInterim=''; const st=liveStartSec; clearLive(); liveStartSec=null; if(t && headerDone){ appendLine(t, st, null); } }
   function makeRec(){
@@ -1096,7 +1101,7 @@ batam => Batam
     clearLive();
     writeHeader();
     out.value += (out.value && !out.value.endsWith('\n') ? '\n' : '') + '['+clockAt((Date.now()-t0)/1000)+'] '+txt+'\n';
-    out.scrollTop=out.scrollHeight; store.set('rt_draft', out.value);
+    autoScroll(); store.set('rt_draft', out.value);
   }
   function pause(){
     if (!recording || paused) return;
