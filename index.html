@@ -130,8 +130,8 @@
       <label class="chk"><input type="checkbox" id="saveAudio"> Simpan juga file audio (cadangan, bisa diunduh setelah selesai)</label>
       <label class="chk"><input type="checkbox" id="useTs" checked> Tampilkan jam [jj:mm:dd] di tiap kalimat</label>
       <label class="chk"><input type="checkbox" id="kamusChk" checked> 📖 Koreksi istilah otomatis (kamus tim FTTH/FWA)</label>
-      <label class="chk"><input type="checkbox" id="spkAuto"> 🧑‍🤝‍🧑 Kenali pembicara otomatis dari suara (beta) — label Pembicara A, B, C…</label>
-      <p class="note" id="spkAutoNote" style="margin-top:2px"></p>
+      <label class="chk hide"><input type="checkbox" id="spkAuto"> 🧑‍🤝‍🧑 Kenali pembicara otomatis dari suara (beta) — label Pembicara A, B, C…</label>
+      <p class="note hide" id="spkAutoNote" style="margin-top:2px"></p>
       <label class="chk"><input type="checkbox" id="nsChk" checked> 🔇 Saring suara bising mic (noise suppression + peredam gema + penguat suara otomatis)</label>
       <p class="note" id="nsNote" style="margin-top:2px"></p>
       <div id="live"></div>
@@ -711,7 +711,7 @@ batam => Batam
   }
   const spkOK = !isAndroid;
   function spkInit(){
-    $('spkAuto').checked = spkOK && store.get('rt_spk_auto','')==='1';
+    $('spkAuto').checked = false;   // fitur pengenal pembicara di mode live dihapus (permintaan Fauzan 17 Des)
     if (!spkOK){ $('spkAuto').disabled=true; spkStatus('Hanya di Chrome laptop. Di tablet/HP pakai tombol nama peserta.'); return; }
     if ($('spkAuto').checked){ spkStatus(store.get('rt_spk_ok','')?'Aktif ✔ — pengenal suara dimuat saat Mulai Rekam.':'Akan mengunduh model pengenal suara 102 MB saat Mulai Rekam (sekali saja).'); }
     else spkStatus('Label otomatis per suara. Bekerja paling baik dengan suara jelas & tidak bicara berbarengan.');
