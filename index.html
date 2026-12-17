@@ -678,7 +678,7 @@ batam => Batam
   const spkSrc = `
     import { AutoProcessor, WavLMForXVector, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.1';
     env.allowLocalModels=false;
-    try{ env.backends.onnx.wasm.numThreads = Math.max(1, Math.min(8, (navigator.hardwareConcurrency||4)-1)); }catch(e){}
+    try{ env.backends.onnx.wasm.numThreads = Math.max(1, Math.min(3, (navigator.hardwareConcurrency||4)-1)); }catch(e){}
     let proc=null, model=null, chain=Promise.resolve();
     async function load(){ if(model) return;
       proc = await AutoProcessor.from_pretrained('${SPK_MODEL}');
@@ -822,7 +822,7 @@ batam => Batam
   const workerSrc = `
     import { pipeline, env, AutoProcessor, WavLMForXVector } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.1';
     env.allowLocalModels = false;
-    try{ env.backends.onnx.wasm.numThreads = Math.max(1, Math.min(6, (navigator.hardwareConcurrency||4)-1)); }catch(e){}
+    try{ env.backends.onnx.wasm.numThreads = Math.max(1, Math.min(4, (navigator.hardwareConcurrency||4)-1)); }catch(e){}
     let sproc=null, smodel=null;   // pengenal suara di worker yang sama (hemat memori)
     async function sload(){ if(smodel) return; sproc=await AutoProcessor.from_pretrained('Xenova/wavlm-base-plus-sv');
       smodel=await WavLMForXVector.from_pretrained('Xenova/wavlm-base-plus-sv',{dtype:'q8', progress_callback:p=>self.postMessage({type:'sload',p})}); }
@@ -871,6 +871,8 @@ batam => Batam
     self.onmessage = e => { chain = chain.then(() => handle(e.data)); };`;
   let worker=null, wReady={};
   const handlers = { live:null, file:null };
+  function killWorker(){ try{ worker && worker.terminate(); }catch(e){} worker=null; modelReady=false; Object.keys(embWait).forEach(k=>{ const r=embWait[k]; delete embWait[k]; try{ r(null); }catch(e){} }); }
+  function killSpk(){ try{ spkW && spkW.terminate(); }catch(e){} spkW=null; spkReady=false; }
   function getWorker(){
     if (worker) return worker;
     worker = new Worker(URL.createObjectURL(new Blob([workerSrc],{type:'text/javascript'})), {type:'module'});
@@ -1017,6 +1019,8 @@ batam => Batam
   async function start(){
     if (insecure){ warn(insecureMsg); toast('Buka lewat link https'); return; }
     mode = $('engine').value==='google' ? 'google' : 'whisper';
+    if (busy) { toast('Transkrip file masih berjalan — tunggu selesai/hentikan dulu'); return; }
+    if (mode==='google') killWorker();   // model Whisper tidak dipakai di mode Google → bebaskan memori
     if (mode==='google' && !SR){ toast('Mode Google hanya di Chrome'); return; }
     recording=true; stopping=false; t0=Date.now(); lastFinal=''; headerDone=false; audioBlob=null; setUI(true);
     CENT=[]; spkMapNames={}; spkPending=new Set(); spkDone={}; renderSpkMap();
@@ -1055,6 +1059,7 @@ batam => Batam
     try{ stream && stream.getTracks().forEach(t=>t.stop()); }catch(e){}
     stopTap(true);
     releaseSource();
+    setTimeout(()=>{ if(!recording && !busy) killSpk(); }, 15000);
     if (mode==='whisper' && pending>0){
       stopping=true; $('recBtn').disabled=true; $('state').textContent='Menyelesaikan transkrip…'; liveInfo();
       return;
@@ -1319,8 +1324,8 @@ ${text}`;
     getWorker().postMessage({kind:'part', audio, start, model, id, ts:!!ts}, [audio.buffer]); }); }
   // ===== pembicara untuk transkrip file =====
   const embWait={};
-  function embedAudio(a){ return new Promise(res=>{ let v=null; try{ v=voiced(a); }catch(e){ v=null; } if(!v) return res(null); const id='f'+Math.random().toString(36).slice(2);
-    embWait[id]=res; getWorker().postMessage({kind:'emb', id, audio:v},[v.buffer]); setTimeout(()=>{ if(embWait[id]){ delete embWait[id]; res(null); } },120000); }); }
+  function embedAudio(a, viaSpk){ return new Promise(res=>{ let v=null; try{ v=voiced(a); }catch(e){ v=null; } if(!v) return res(null); const id='f'+Math.random().toString(36).slice(2);
+    embWait[id]=res; if (viaSpk) spkWorker().postMessage({id, audio:v},[v.buffer]); else getWorker().postMessage({kind:'emb', id, audio:v},[v.buffer]); setTimeout(()=>{ if(embWait[id]){ delete embWait[id]; res(null); } },120000); }); }
   function spkModelReady(){ return new Promise(res=>{ const id='L'+Date.now(); embWait[id]=x=>{ store.set('rt_spk_ok','1'); res(true); }; getWorker().postMessage({kind:'embload', id}); }); }
   let FCENT=[], fMap={};
   function fAssign(emb){
@@ -1354,7 +1359,7 @@ ${text}`;
     const total=audio.length/SR_, CH=30, model=$('model').value;
     const useSpk = $('wSpk').checked && !isAndroid;
     FCENT=[]; fMap={}; renderWSpk();
-    if (spkW && !recording){ try{ spkW.terminate(); }catch(e){} spkW=null; spkReady=false; }   // bebaskan memori pengenal suara mode live
+    if (!recording){ if (model==='google') killWorker(); else killSpk(); }   // hanya satu model AI di memori
     if (useSpk && model!=='google'){ $('wstat').textContent='Menyiapkan pengenal suara…'; await spkModelReady(); }
     $('wout').value += ($('wout').value?'\n\n':'') + '=== '+title+' — '+stamp()+' (durasi '+fmt(total)+') ===\n';
     if (model==='google'){ await googleFile(pendingBlob, audio, total, useSpk); audio=null; busy=false; $('runW').disabled=false; return; }
@@ -1434,11 +1439,11 @@ ${text}`;
       // label pembicara: antre satu per satu di latar belakang, tidak menghambat transkrip
       const spkQ=[]; let spkBusy=false, spkLeft=0;
       const spkPump=async()=>{ if(spkBusy) return; spkBusy=true;
-        while(spkQ.length){ const j=spkQ.shift(); let L=null; try{ L=fAssign(await embedAudio(audio.slice(j.a0,j.a1))); }catch(e){}
+        while(spkQ.length){ const j=spkQ.shift(); let L=null; try{ L=fAssign(await embedAudio(audio.slice(j.a0,j.a1), true)); }catch(e){}
           $('wout').value=$('wout').value.split(j.tok).join(L? fName(L)+': ' : ''); spkLeft--;
           if (finished) $('wstat').textContent = spkLeft>0 ? 'Transkrip selesai ✔ · memberi label pembicara… sisa '+spkLeft : 'Selesai ✔ · label pembicara lengkap'; }
         spkBusy=false; };
-      const end=(msg)=>{ if(finished) return; finished=true; clearInterval(dog); try{ r&&r.stop(); }catch(e){} try{ el.pause(); }catch(e){} try{ ctx.close(); }catch(e){}
+      const end=(msg)=>{ if(finished) return; finished=true; clearInterval(dog); try{ r&&r.stop(); }catch(e){} try{ el.pause(); URL.revokeObjectURL(el.src); el.removeAttribute('src'); el.load(); }catch(e){} try{ ctx.close(); }catch(e){} sq.audio=null;
         $('stopW').classList.add('hide'); fileStop=null;
         $('wbar').style.width=(msg?$('wbar').style.width:'100%');
         $('wstat').textContent = msg || ('Selesai ✔ ('+fmt((Date.now()-tStart)/1000)+' untuk audio '+fmt(total)+')'+(spkLeft>0?' · memberi label pembicara… sisa '+spkLeft:''));
